@@ -44,11 +44,6 @@ assignments, announcements, weekly schedule.
 (new class, students, assignments, quiz answers, …) are queued in SQLite and uploaded in order
 when the phone is back online.
 
-## Not done yet
-
-- OMR (reading paper answer sheets) — planned only.
-- File attachments on assignments.
-- Microsoft sign-in.
 
 ## Backend (your own Supabase project)
 
