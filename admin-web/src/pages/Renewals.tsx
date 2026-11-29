@@ -26,6 +26,10 @@ export default function Renewals({ embedded = false, initialKind = 'student' }: 
   const [kind, setKind] = useState<Kind>(initialKind);
   const [filter, setFilter] = useState<Filter>(initialKind === 'instructor' ? 'pending' : 'approved');
   const [q, setQ] = useState('');
+  /** Students: "" = all sections, "—" = no section. */
+  const [section, setSection] = useState('');
+  /** Students: "" = all programs / courses (stored in capitals, e.g. BSIT). */
+  const [program, setProgram] = useState('');
   const [acting, setActing] = useState<{ row: Row; approve: boolean } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -50,11 +54,32 @@ export default function Renewals({ embedded = false, initialKind = 'student' }: 
   const count = (k: Kind, f: Filter) => rowsOf(k).filter((x) => statusOf(x) === f).length;
 
   const needle = q.trim().toLowerCase();
-  const rows = rowsOf(kind)
-    .filter((x) => statusOf(x) === filter)
+  /** A student's section here: the one they were enrolled in, else the one they asked for, else their current one. */
+  const sectionOf = (x: Row) => x.r?.assigned_section_name || x.r?.preferred_section_name || w.sections.find((s) => s.id === x.p.section_id)?.name || '—';
+  /** Program / course: what the student wrote in their renewal, else the program of their section ("BSIT" = "bsit"). */
+  const programOf = (x: Row) => {
+    const sid = x.r?.assigned_section_id || x.r?.preferred_section_id || x.p.section_id;
+    return ((x.r?.program || w.sections.find((s) => s.id === sid)?.program || '').trim().toUpperCase() || '—');
+  };
+  const inTab = rowsOf(kind).filter((x) => statusOf(x) === filter);
+  const programCounts = new Map<string, number>();
+  if (kind === 'student') for (const x of inTab) programCounts.set(programOf(x), (programCounts.get(programOf(x)) ?? 0) + 1);
+  const programOptions = [...new Set([...w.sections.map((s) => (s.program ?? '').trim().toUpperCase()).filter(Boolean), ...[...programCounts.keys()].filter((p) => p !== '—')])].sort();
+  const inProgram = inTab.filter((x) => kind !== 'student' || !program || programOf(x) === program);
+  const sectionCounts = new Map<string, number>();
+  if (kind === 'student') for (const x of inProgram) sectionCounts.set(sectionOf(x), (sectionCounts.get(sectionOf(x)) ?? 0) + 1);
+  // With a program chosen, only its sections are offered.
+  const sectionOptions = [
+    ...new Set([
+      ...w.sections.filter((s) => !program || (s.program ?? '').trim().toUpperCase() === program).map((s) => s.name),
+      ...[...sectionCounts.keys()].filter((s) => s !== '—'),
+    ]),
+  ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const rows = inProgram
+    .filter((x) => kind !== 'student' || !section || sectionOf(x) === section)
     .filter((x) => !needle || `${x.p.full_name} ${x.p.email} ${x.p.student_number}`.toLowerCase().includes(needle))
     .sort((a, b) => (submittedOf(b) ?? '').localeCompare(submittedOf(a) ?? '') || a.p.full_name.localeCompare(b.p.full_name));
-  const { shown, paging } = usePaged(rows, `${kind}|${filter}|${q}`);
+  const { shown, paging } = usePaged(rows, `${kind}|${filter}|${q}|${program}|${section}`);
 
   if (loading && !data) return <Loading />;
   const sem = data?.open ? data : null;
@@ -101,9 +126,41 @@ export default function Renewals({ embedded = false, initialKind = 'student' }: 
                 </button>
               ))}
             </div>
-            <div className="search" style={{ margin: 0, flex: '1 1 220px', maxWidth: 300 }}>
-              <Icon name="search" size={16} />
-              <input placeholder="Search name, email or number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+            <div className="row row-wrap" style={{ gap: 10, flex: '1 1 320px', justifyContent: 'flex-end' }}>
+              {kind === 'student' ? (
+                <select
+                  className="select"
+                  style={{ width: 'auto', minWidth: 170 }}
+                  value={program}
+                  onChange={(e) => {
+                    setProgram(e.target.value);
+                    setSection('');
+                  }}
+                  aria-label="Filter by program or course">
+                  <option value="">All programs ({fmtNum(inTab.length)})</option>
+                  {programOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name} ({fmtNum(programCounts.get(name) ?? 0)})
+                    </option>
+                  ))}
+                  {programCounts.get('—') ? <option value="—">No program given ({fmtNum(programCounts.get('—') ?? 0)})</option> : null}
+                </select>
+              ) : null}
+              {kind === 'student' ? (
+                <select className="select" style={{ width: 'auto', minWidth: 190 }} value={section} onChange={(e) => setSection(e.target.value)} aria-label="Filter by section">
+                  <option value="">All sections ({fmtNum(inProgram.length)})</option>
+                  {sectionOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name} ({fmtNum(sectionCounts.get(name) ?? 0)})
+                    </option>
+                  ))}
+                  {sectionCounts.get('—') ? <option value="—">No section ({fmtNum(sectionCounts.get('—') ?? 0)})</option> : null}
+                </select>
+              ) : null}
+              <div className="search" style={{ margin: 0, flex: '1 1 220px', maxWidth: 300 }}>
+                <Icon name="search" size={16} />
+                <input placeholder="Search name, email or number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+              </div>
             </div>
           </div>
           <div className="tabs" role="tablist" style={{ alignSelf: 'flex-start' }}>
