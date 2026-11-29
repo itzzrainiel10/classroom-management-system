@@ -22,6 +22,7 @@ export default function Users({ only }: { only?: 'student' | 'instructor' } = {}
   const [q, setQ] = useState(params.get('q') ?? '');
   // Students: filter by section ("" = all, "—" = no section). Kept in the address (?section=…).
   const [section, setSection] = useState(params.get('section') ?? '');
+  const [program, setProgram] = useState(params.get('program') ?? '');
   const [inviting, setInviting] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<(UserRow & { id: string; currentClasses: number }) | null>(null);
@@ -30,6 +31,7 @@ export default function Users({ only }: { only?: 'student' | 'instructor' } = {}
   useEffect(() => {
     setQ(params.get('q') ?? '');
     setSection(params.get('section') ?? '');
+    setProgram(params.get('program') ?? '');
   }, [params]);
 
   const all = useMemo(() => userRows(w), [w]);
@@ -37,17 +39,37 @@ export default function Users({ only }: { only?: 'student' | 'instructor' } = {}
   const needle = q.trim().toLowerCase();
   const students = all.filter((u) => u.role === 'student');
   const sectionsOf = (u: (typeof all)[number]) => (u.section === '—' ? ['—'] : u.section.split(', ').filter(Boolean));
+  /** A student's program: the program of their section(s), in capitals (e.g. BSIT). */
+  const programsOf = (u: (typeof all)[number]) => {
+    const list = sectionsOf(u).map((name) => (w.sections.find((x) => x.name === name)?.program ?? '').trim().toUpperCase()).filter(Boolean);
+    return list.length ? [...new Set(list)] : ['—'];
+  };
+  const programCounts = new Map<string, number>();
+  for (const u of students) for (const p of programsOf(u)) programCounts.set(p, (programCounts.get(p) ?? 0) + 1);
+  const programOptions = [...new Set([...w.sections.map((x) => (x.program ?? '').trim().toUpperCase()).filter(Boolean), ...[...programCounts.keys()].filter((p) => p !== '—')])].sort();
+  const studentsInProgram = students.filter((u) => !program || programsOf(u).includes(program));
   const sectionCounts = new Map<string, number>();
-  for (const u of students) for (const sec of sectionsOf(u)) sectionCounts.set(sec, (sectionCounts.get(sec) ?? 0) + 1);
+  for (const u of studentsInProgram) for (const sec of sectionsOf(u)) sectionCounts.set(sec, (sectionCounts.get(sec) ?? 0) + 1);
   // Every section the school has (even empty ones), then any others found on students, A–Z.
-  const sectionOptions = [...new Set([...w.sections.map((x) => x.name), ...[...sectionCounts.keys()].filter((x) => x !== '—')])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const sectionOptions = [...new Set([...w.sections.filter((x) => !program || (x.program ?? '').trim().toUpperCase() === program).map((x) => x.name), ...[...sectionCounts.keys()].filter((x) => x !== '—')])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const filterBySection = tab === 'student' && !!section;
+  const filterByProgram = tab === 'student' && !!program;
   const rows = all
     .filter((u) => tab === 'all' || u.role === tab)
+    .filter((u) => !filterByProgram || programsOf(u).includes(program))
     .filter((u) => !filterBySection || sectionsOf(u).includes(section))
     .filter((u) => !needle || u.name.toLowerCase().includes(needle) || u.email.includes(needle) || u.student_number.toLowerCase().includes(needle))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const { shown, paging } = usePaged(rows, `${tab}|${q}|${section}`);
+  const { shown, paging } = usePaged(rows, `${tab}|${q}|${program}|${section}`);
+  const chooseProgram = (v: string) => {
+    setProgram(v);
+    setSection('');
+    const next = new URLSearchParams(params);
+    if (v) next.set('program', v);
+    else next.delete('program');
+    next.delete('section');
+    setParams(next, { replace: true });
+  };
   const chooseSection = (v: string) => {
     setSection(v);
     const next = new URLSearchParams(params);
@@ -96,9 +118,23 @@ export default function Users({ only }: { only?: 'student' | 'instructor' } = {}
           </div>
           {tab === 'student' ? (
             <label className="row" style={{ gap: 8, margin: 0 }}>
+              <small style={{ color: 'var(--text-soft)', fontWeight: 600 }}>Program</small>
+              <select className="select" style={{ width: 'auto', minWidth: 150 }} value={program} onChange={(e) => chooseProgram(e.target.value)} aria-label="Filter students by program or course">
+                <option value="">All programs ({fmtNum(students.length)})</option>
+                {programOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name} ({fmtNum(programCounts.get(name) ?? 0)})
+                  </option>
+                ))}
+                {programCounts.get('—') ? <option value="—">No program ({fmtNum(programCounts.get('—') ?? 0)})</option> : null}
+              </select>
+            </label>
+          ) : null}
+          {tab === 'student' ? (
+            <label className="row" style={{ gap: 8, margin: 0 }}>
               <small style={{ color: 'var(--text-soft)', fontWeight: 600 }}>Section</small>
               <select className="select" style={{ width: 'auto', minWidth: 180 }} value={section} onChange={(e) => chooseSection(e.target.value)} aria-label="Filter students by section">
-                <option value="">All sections ({fmtNum(students.length)})</option>
+                <option value="">All sections ({fmtNum(studentsInProgram.length)})</option>
                 {sectionOptions.map((name) => (
                   <option key={name} value={name}>
                     {name} ({fmtNum(sectionCounts.get(name) ?? 0)})

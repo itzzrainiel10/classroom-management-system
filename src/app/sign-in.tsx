@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Caption, Card, Field, Label } from '@/components/ui';
 import { colors, radius, shadow, text, themed } from '@/constants/theme';
 import { SectionDropdown, useSections } from '@/components/section-picker';
+import { DepartmentSelect } from '@/components/department-select';
 import { useAuth, type Role } from '@/lib/auth';
 
 const SEAL = require('../../assets/images/splash-icon.png');
@@ -36,10 +37,10 @@ export default function SignIn() {
     if (!password) return setMessage({ text: 'Enter your password.', ok: false });
     if (mode === 'up' && (password.length < 8 || !/[a-z]/i.test(password) || !/[0-9]/.test(password)))
       return setMessage({ text: 'Use at least 8 characters with letters and numbers.', ok: false });
-    if (mode === 'up' && role === 'student' && sections?.length && !sectionId) return setMessage({ text: 'Choose your section.', ok: false });
+    if (mode === 'up' && role === 'student' && sections?.length && !sectionId) return setMessage({ text: 'Choose your program, year level and section.', ok: false });
     if (mode === 'up' && role === 'instructor') {
       if (!employeeId.trim()) return setMessage({ text: 'Enter your employee / faculty ID.', ok: false });
-      if (!department.trim()) return setMessage({ text: 'Enter your department.', ok: false });
+      if (!department.trim()) return setMessage({ text: 'Choose your department.', ok: false });
     }
     setBusy(true);
     setMessage(null);
@@ -104,7 +105,7 @@ export default function SignIn() {
                   <Text style={styles.verifyText}>Instructor accounts are verified by an administrator before the instructor dashboard opens.</Text>
                 </View>
                 <Field label="Employee / Faculty ID" value={employeeId} onChangeText={setEmployeeId} placeholder="e.g. CvSU-2019-0142" autoCapitalize="characters" />
-                <Field label="Department" value={department} onChangeText={setDepartment} placeholder="e.g. Department of Information Technology" />
+                <DepartmentSelect value={department} onChange={setDepartment} />
               </>
             ) : null}
             <Field

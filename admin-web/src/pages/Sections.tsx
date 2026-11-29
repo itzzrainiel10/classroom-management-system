@@ -12,9 +12,11 @@ export default function Sections() {
   const [edit, setEdit] = useState<Partial<Section> | null>(null);
   const [del, setDel] = useState<Section | null>(null);
   const [year, setYear] = useState('all');
+  const [program, setProgram] = useState('all');
+  const programs = [...new Set(w.sections.map((s) => (s.program ?? '').trim().toUpperCase()).filter(Boolean))].sort();
   const [openId, setOpenId] = useState<string | null>(null);
-  const rows = w.sections.filter((s) => year === 'all' || String(s.year_level) === year);
-  const { shown: pageRows, paging } = usePaged(rows, year);
+  const rows = w.sections.filter((s) => (year === 'all' || String(s.year_level) === year) && (program === 'all' || (s.program ?? '').trim().toUpperCase() === program));
+  const { shown: pageRows, paging } = usePaged(rows, `${year}|${program}`);
   const students = (id: string) => w.profiles.filter((p) => p.section_id === id);
   const classes = (id: string) => w.schedules.filter((x) => x.section_id === id && x.semester === w.settings.current_semester && x.academic_year === w.settings.current_academic_year);
   const open = w.sections.find((s) => s.id === openId);
@@ -31,6 +33,14 @@ export default function Sections() {
         }
       />
       <div className="filters">
+        <select className="select" value={program} onChange={(e) => setProgram(e.target.value)} aria-label="Program or course">
+          <option value="all">All programs</option>
+          {programs.map((p) => (
+            <option key={p} value={p}>
+              {p} ({w.sections.filter((s) => (s.program ?? '').trim().toUpperCase() === p).length})
+            </option>
+          ))}
+        </select>
         <select className="select" value={year} onChange={(e) => setYear(e.target.value)} aria-label="Year level">
           <option value="all">All year levels</option>
           {[1, 2, 3, 4, 5, 6].map((y) => (

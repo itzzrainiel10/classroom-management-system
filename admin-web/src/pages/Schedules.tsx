@@ -59,6 +59,7 @@ export default function Schedules() {
   const [q, setQ] = useState('');
   const [dept, setDept] = useState('all');
   const [year, setYear] = useState('all');
+  const [program, setProgram] = useState('all');
   const [subject, setSubject] = useState('all');
   const [day, setDay] = useState('all');
   const [term, setTerm] = useState(`${w.settings.current_semester}|${w.settings.current_academic_year}`);
@@ -80,11 +81,14 @@ export default function Schedules() {
     return [...set];
   }, [w]);
   const depts = [...new Set(w.instructorProfiles.map((p) => p.department).filter(Boolean))].sort();
+  const programs = [...new Set(w.sections.map((s) => (s.program ?? '').trim().toUpperCase()).filter(Boolean))].sort();
+  const programOfSection = (id: string) => (w.sections.find((x) => x.id === id)?.program ?? '').trim().toUpperCase();
   const needle = q.trim().toLowerCase();
-  const activeFilterCount = [needle, instructor !== 'all', section !== 'all', subject !== 'all', day !== 'all', year !== 'all', dept !== 'all'].filter(Boolean).length;
+  const activeFilterCount = [needle, program !== 'all', instructor !== 'all', section !== 'all', subject !== 'all', day !== 'all', year !== 'all', dept !== 'all'].filter(Boolean).length;
   const clearFilters = () => {
     setQ('');
     setDept('all');
+    setProgram('all');
     setYear('all');
     setSubject('all');
     setDay('all');
@@ -99,6 +103,7 @@ export default function Schedules() {
     .map((s) => ({ s, d: describe(w, s) }))
     .filter(({ s, d }) =>
       (instructor === 'all' || s.instructor_id === instructor) &&
+      (program === 'all' || programOfSection(s.section_id) === program) &&
       (section === 'all' || s.section_id === section) &&
       (subject === 'all' || s.subject_id === subject) &&
       (day === 'all' || String(s.day_of_week) === day) &&
@@ -214,6 +219,17 @@ export default function Schedules() {
             </select>
           </label>
           <label className="schedule-filter">
+            <span>Program</span>
+            <select className="select" value={program} onChange={(e) => setProgram(e.target.value)} aria-label="Program or course">
+              <option value="all">All programs</option>
+              {programs.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="schedule-filter">
             <span>Year level</span>
             <select className="select" value={year} onChange={(e) => setYear(e.target.value)} aria-label="Year level">
               <option value="all">All year levels</option>
@@ -228,7 +244,7 @@ export default function Schedules() {
             <span>Section</span>
             <select className="select" value={section} onChange={(e) => setParam('section', e.target.value)} aria-label="Section">
               <option value="all">All sections</option>
-              {w.sections.map((s) => (
+              {w.sections.filter((s) => program === 'all' || (s.program ?? '').trim().toUpperCase() === program).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>

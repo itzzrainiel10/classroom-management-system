@@ -122,7 +122,7 @@ export default function Renewals({ embedded = false, initialKind = 'student' }: 
                   role="tab"
                   aria-selected={kind === k}>
                   {k === 'student' ? 'Students' : 'Instructors'}
-                  <Count n={k === 'student' ? count(k, 'approved') : count(k, 'pending')} />
+                  {k === 'student' ? null : <Count n={count(k, 'pending')} />}
                 </button>
               ))}
             </div>
@@ -166,8 +166,8 @@ export default function Renewals({ embedded = false, initialKind = 'student' }: 
           <div className="tabs" role="tablist" style={{ alignSelf: 'flex-start' }}>
             {FILTERS[kind].map((f) => (
               <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)} role="tab" aria-selected={filter === f}>
-                {labelFor(kind, f)}
-                <Count n={count(kind, f)} />
+                {kind === 'student' && f === 'approved' ? 'Students' : labelFor(kind, f)}
+                {kind === 'student' ? null : <Count n={count(kind, f)} />}
               </button>
             ))}
           </div>

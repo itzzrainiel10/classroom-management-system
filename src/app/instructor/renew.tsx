@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 
+import { DepartmentSelect } from '@/components/department-select';
 import { ReviewModal } from '@/components/review-modal';
 import { Button, Caption, Card, Field, H2, Label, Loading, Screen } from '@/components/ui';
 import { colors } from '@/constants/theme';
@@ -90,7 +91,7 @@ export default function InstructorRenew() {
         <Card style={{ gap: 14 }}>
           <Field label="Full name" value={v.full_name} onChangeText={(t) => setV({ ...v, full_name: t })} autoComplete="name" />
           <Field label="Employee / faculty ID" value={v.employee_id} onChangeText={(t) => setV({ ...v, employee_id: t })} placeholder="CvSU-2019-0142" />
-          <Field label="Department" value={v.department} onChangeText={(t) => setV({ ...v, department: t })} placeholder="Department of Information Technology" />
+          <DepartmentSelect value={v.department} onChange={(t) => setV({ ...v, department: t })} />
           <Field
             label="Note to the administrator (optional)"
             value={v.note}

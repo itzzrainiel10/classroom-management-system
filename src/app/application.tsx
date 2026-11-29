@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DepartmentSelect } from '@/components/department-select';
 import { HeroBackdrop, HeroTopBar } from '@/components/hero';
 import { NoticeCard, useNotifications } from '@/components/notifications';
 import { Button, Caption, Card, Field, Label, Screen } from '@/components/ui';
@@ -122,7 +123,7 @@ export default function ApplicationScreen() {
           <Label>Your application</Label>
           <Field label="Full name" value={name} onChangeText={setName} placeholder="e.g. Evelyn Morgan" autoComplete="name" />
           <Field label="Employee / Faculty ID" value={employeeId} onChangeText={setEmployeeId} placeholder="e.g. CvSU-2019-0142" autoCapitalize="characters" />
-          <Field label="Department" value={department} onChangeText={setDepartment} placeholder="e.g. Department of Information Technology" />
+          <DepartmentSelect value={department} onChange={setDepartment} />
           <View style={{ gap: 6 }}>
             <Text style={styles.fieldLabel}>Proof of instructor identity (optional)</Text>
             <Caption>Faculty ID, appointment paper or certificate of employment. PDF or photo, up to 10 MB.</Caption>

@@ -18,32 +18,87 @@ export function useSections() {
   return { sections, error };
 }
 
-/** A compact, scrollable section dropdown for sign-up. */
+/** A section's program in capitals ("bsit " → "BSIT"); '' when the section has none. */
+const programOf = (s: SectionOption) => (s.program ?? '').trim().toUpperCase();
+
+/** A compact, scrollable program → year → section dropdown for sign-up. */
 export function SectionDropdown({ sections, value, onChange }: { sections: SectionOption[]; value: string | null; onChange: (id: string | null) => void }) {
   const selected = sections.find((s) => s.id === value);
-  const years = [...new Set(sections.map((s) => s.year_level))].sort((a, b) => a - b);
+  // Program / course first (from the sections' programs, e.g. BSIT), then year level, then section.
+  const programs = [...new Set(sections.map((s) => programOf(s)).filter(Boolean))].sort();
+  const needsProgram = programs.length > 0;
+  const [program, setProgram] = useState<string | null>(selected ? programOf(selected) || null : null);
+  const [programOpen, setProgramOpen] = useState(false);
+  const inProgram = needsProgram ? (program === null ? [] : sections.filter((s) => !programOf(s) || programOf(s) === program)) : sections;
+  const years = [...new Set(inProgram.map((s) => s.year_level))].sort((a, b) => a - b);
   const [year, setYear] = useState<number | null>(selected?.year_level ?? null);
   const [yearOpen, setYearOpen] = useState(false);
   const [sectionOpen, setSectionOpen] = useState(false);
-  const yearSections = year === null ? [] : sections.filter((s) => s.year_level === year);
+  const yearSections = year === null ? [] : inProgram.filter((s) => s.year_level === year);
+  const yearDisabled = needsProgram && program === null;
 
   useEffect(() => {
-    if (selected) setYear(selected.year_level);
+    if (!selected) return;
+    setYear(selected.year_level);
+    if (programOf(selected)) setProgram(programOf(selected));
   }, [selected?.id]);
 
   return (
     <View style={{ gap: 8 }}>
+      {needsProgram ? (
+        <>
+          <Text style={styles.dropdownLabel}>Program / course</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={program ?? 'Select your program or course'}
+            accessibilityState={{ expanded: programOpen }}
+            onPress={() => {
+              setProgramOpen((v) => !v);
+              setYearOpen(false);
+              setSectionOpen(false);
+            }}
+            style={styles.dropdownTrigger}>
+            <Text style={[styles.dropdownValue, program === null && styles.dropdownPlaceholder]}>{program ?? 'Select your program'}</Text>
+            <Ionicons name={programOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textSoft} />
+          </Pressable>
+          {programOpen ? (
+            <ScrollView style={styles.dropdownList} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+              {programs.map((option) => (
+                <Pressable
+                  key={option}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: option === program }}
+                  onPress={() => {
+                    setProgram(option);
+                    if (option !== program) {
+                      setYear(null);
+                      onChange(null);
+                    }
+                    setProgramOpen(false);
+                  }}
+                  style={[styles.dropdownOption, option === program && styles.dropdownOptionActive]}>
+                  <Text style={styles.dropdownName}>{option}</Text>
+                  {option === program ? <Ionicons name="checkmark" size={18} color={colors.primary} /> : null}
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
+        </>
+      ) : null}
+
       <Text style={styles.dropdownLabel}>Year level</Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={year === null ? 'Select a year level' : `Year ${year}`}
-        accessibilityState={{ expanded: yearOpen }}
+        accessibilityLabel={yearDisabled ? 'Choose a program first' : year === null ? 'Select a year level' : `Year ${year}`}
+        accessibilityState={{ disabled: yearDisabled, expanded: yearOpen }}
+        disabled={yearDisabled}
         onPress={() => {
           setYearOpen((v) => !v);
+          setProgramOpen(false);
           setSectionOpen(false);
         }}
-        style={styles.dropdownTrigger}>
-        <Text style={[styles.dropdownValue, year === null && styles.dropdownPlaceholder]}>{year === null ? 'Select a year' : `Year ${year}`}</Text>
+        style={[styles.dropdownTrigger, yearDisabled && styles.dropdownDisabled]}>
+        <Text style={[styles.dropdownValue, year === null && styles.dropdownPlaceholder]}>{yearDisabled ? 'Choose a program first' : year === null ? 'Select a year' : `Year ${year}`}</Text>
         <Ionicons name={yearOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textSoft} />
       </Pressable>
       {yearOpen ? (
@@ -75,6 +130,7 @@ export function SectionDropdown({ sections, value, onChange }: { sections: Secti
         onPress={() => {
           setSectionOpen((v) => !v);
           setYearOpen(false);
+          setProgramOpen(false);
         }}
         style={[styles.dropdownTrigger, year === null && styles.dropdownDisabled]}>
         <Text style={[styles.dropdownValue, !selected && styles.dropdownPlaceholder]}>{selected?.name ?? (year === null ? 'Choose a year first' : 'Select a section')}</Text>
@@ -154,14 +210,34 @@ export function SectionSelect({ sections, value, onChange }: { sections: Section
 
 /** Sections grouped by year level, as tappable chips. */
 export function SectionPicker({ sections, value, onChange }: { sections: SectionOption[]; value: string | null; onChange: (id: string) => void }) {
-  const years = [...new Set(sections.map((s) => s.year_level))].sort();
+  const programs = [...new Set(sections.map((s) => programOf(s)).filter(Boolean))].sort();
+  const picked = sections.find((s) => s.id === value);
+  const [program, setProgram] = useState<string | null>(picked ? programOf(picked) || null : programs.length === 1 ? programs[0] : null);
+  const shown = programs.length ? (program === null ? [] : sections.filter((s) => !programOf(s) || programOf(s) === program)) : sections;
+  const years = [...new Set(shown.map((s) => s.year_level))].sort();
   return (
     <View style={{ gap: 10 }}>
+      {programs.length ? (
+        <View style={{ gap: 6 }}>
+          <Text style={styles.year}>PROGRAM / COURSE</Text>
+          <View style={styles.wrap}>
+            {programs.map((p) => {
+              const on = program === p;
+              return (
+                <Pressable key={p} onPress={() => setProgram(p)} accessibilityRole="radio" accessibilityState={{ selected: on }} style={[styles.chip, on && styles.chipOn]}>
+                  <Text style={[styles.chipText, on && { color: colors.onPrimary }]}>{p}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {program === null ? <Caption>Choose your program to see its sections.</Caption> : null}
+        </View>
+      ) : null}
       {years.map((y) => (
         <View key={y} style={{ gap: 6 }}>
           <Text style={styles.year}>YEAR {y}</Text>
           <View style={styles.wrap}>
-            {sections
+            {shown
               .filter((s) => s.year_level === y)
               .map((s) => {
                 const on = value === s.id;

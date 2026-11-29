@@ -188,7 +188,7 @@ function Register({ onDone, onCancel }: { onDone: (msg: string) => void; onCance
     if (!v.email.includes('@')) return setErr('Enter your email address.');
     if (v.password.length < 8 || !/[a-z]/i.test(v.password) || !/[0-9]/.test(v.password)) return setErr('Use at least 8 characters with letters and numbers.');
     if (!v.employee_id.trim()) return setErr('Enter your employee / faculty ID.');
-    if (!v.department.trim()) return setErr('Enter your department.');
+    if (!v.department.trim()) return setErr('Choose your department.');
     if (!phValid(v.contact_number)) return setErr('Enter a Philippine mobile number: 10 digits after +63, starting with 9 (e.g. 917 123 4567).');
     if (file && file.size > 10 * 1024 * 1024) return setErr('The document must be 10 MB or smaller.');
     setBusy(true);
@@ -263,7 +263,10 @@ function Register({ onDone, onCancel }: { onDone: (msg: string) => void; onCance
         </Field>
       </div>
       <Field label="Department" required>
-        <input className="input" value={v.department} onChange={(e) => set('department', e.target.value)} placeholder="Department of Information Technology" />
+        <select className="select" value={v.department} onChange={(e) => set('department', e.target.value)} aria-label="Department">
+          <option value="">Select your department</option>
+          <option value="Department of Information and Technology">Department of Information and Technology</option>
+        </select>
       </Field>
       <Field label="Supporting document (optional)" hint="Faculty ID or appointment paper · PDF or image, up to 10 MB">
         <input className="input" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
