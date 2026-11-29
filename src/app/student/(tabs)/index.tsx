@@ -9,7 +9,7 @@ import { RenewalCardView, useRenewalState } from '@/components/renewal-card';
 import { SemesterEndedCard, useSemesterEnded } from '@/components/semester';
 import { OfficialClassCard, TermBanner, inSession, termPhase, useTimetable } from '@/components/official-schedule';
 import { UploadStatus } from '@/components/upload-status';
-import { Caption, Card, Label, OfflineNote, OnPrimary, Screen } from '@/components/ui';
+import { Caption, Card, Label, OfflineNote, OnPrimary, Screen, Bleed } from '@/components/ui';
 import { colors, radius, shadow, themed } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
 import { useSeen } from '@/hooks/use-seen';
@@ -85,12 +85,12 @@ export default function StudentHome() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.primary }} edges={['top']}>
         <Screen onRefresh={renewal.refresh}>
-          <View style={styles.hero}>
+          <Bleed style={styles.hero}>
             <HeroLogoWatermark />
             <HeroTopBar role="Student" onSettings={() => router.push('/settings')} onBell={() => router.push('/student/notifications')} />
             <OnPrimary size="lg">Renew your enrollment</OnPrimary>
             <OnPrimary>Complete your renewal to access your dashboard.</OnPrimary>
-          </View>
+          </Bleed>
           {renewal.data ? (
             <RenewalCardView role="student" data={renewal.data} />
           ) : (
@@ -107,7 +107,7 @@ export default function StudentHome() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.primary }} edges={['top']}>
       <Screen onRefresh={refresh}>
-        <View style={styles.hero}>
+        <Bleed style={styles.hero}>
           <HeroBackdrop />
           <HeroTopBar role="Student" onSettings={() => router.push('/settings')} onBell={() => router.push('/student/notifications')} />
           <OnPrimary size="lg">Hello, {fullName ? firstName(fullName) : 'Student'}!</OnPrimary>
@@ -152,7 +152,7 @@ export default function StudentHome() {
             ) : null}
           </View>
           )}
-        </View>
+        </Bleed>
 
         <OfflineNote show={offline} savedAt={savedAt} />
         <UploadStatus />
@@ -198,7 +198,7 @@ export default function StudentHome() {
 }
 
 const styles = themed(() => StyleSheet.create({
-  hero: { backgroundColor: colors.primary, marginHorizontal: -20, marginTop: -20, padding: 20, paddingTop: 12, paddingBottom: 26, gap: 6, borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl, overflow: 'hidden' },
+  hero: { backgroundColor: colors.primary, padding: 20, paddingTop: 12, paddingBottom: 26, gap: 6, borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl, overflow: 'hidden' },
   todo: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, gap: 10, marginTop: 16, ...shadow.lg },
   todoTitle: { fontWeight: '800', color: colors.text, fontSize: 15 },
   todoCount: { fontWeight: '800', color: colors.primary },

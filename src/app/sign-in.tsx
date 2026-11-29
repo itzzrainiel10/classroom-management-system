@@ -185,7 +185,8 @@ export default function SignIn() {
 
 const styles = themed(() => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 22, gap: 22, flexGrow: 1 },
+  // Forms stay phone-width on tablets and the web.
+  content: { padding: 22, gap: 22, flexGrow: 1, width: '100%', maxWidth: 524, alignSelf: 'center' },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   back: {
     width: 40,

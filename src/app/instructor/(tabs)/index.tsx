@@ -9,7 +9,7 @@ import { TermBanner, termPhase, useTimetable, weeklyHours } from '@/components/o
 import { RenewalCardView, useRenewalState } from '@/components/renewal-card';
 import { SemesterEndedCard, useSemesterEnded } from '@/components/semester';
 import { UploadStatus } from '@/components/upload-status';
-import { Card, Label, OfflineNote, OnPrimary, Screen } from '@/components/ui';
+import { Card, Label, OfflineNote, OnPrimary, Screen, Bleed } from '@/components/ui';
 import { colors, radius, shadow, themed } from '@/constants/theme';
 import { useClasses } from '@/hooks/use-classes';
 import { useRemote } from '@/hooks/use-remote';
@@ -39,12 +39,12 @@ export default function InstructorHome() {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.primary }} edges={['top']}>
         <Screen onRefresh={renewal.refresh}>
-          <View style={styles.hero}>
+          <Bleed style={styles.hero}>
             <HeroLogoWatermark />
             <HeroTopBar role="Instructor" onSettings={() => router.push('/settings')} onBell={() => router.push('/instructor/notifications')} />
             <OnPrimary size="lg">Confirm your teaching status</OnPrimary>
             <OnPrimary>Submit your renewal to access your dashboard.</OnPrimary>
-          </View>
+          </Bleed>
           {renewal.data ? (
             <RenewalCardView role="instructor" data={renewal.data} />
           ) : (
@@ -61,7 +61,7 @@ export default function InstructorHome() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.primary }} edges={['top']}>
       <Screen onRefresh={refresh}>
-        <View style={styles.hero}>
+        <Bleed style={styles.hero}>
           <HeroBackdrop />
           <HeroTopBar role="Instructor" onSettings={() => router.push('/settings')} onBell={() => router.push('/instructor/notifications')} />
           <OnPrimary size="lg">
@@ -78,7 +78,7 @@ export default function InstructorHome() {
             <Stat n={totals.students} label="Students" />
           </View>
           )}
-        </View>
+        </Bleed>
 
         <OfflineNote show={offline} savedAt={savedAt} />
         <UploadStatus />
@@ -132,7 +132,7 @@ function Stat({ n, label }: { n: number; label: string }) {
 }
 
 const styles = themed(() => StyleSheet.create({
-  hero: { backgroundColor: colors.primary, marginHorizontal: -20, marginTop: -20, padding: 20, paddingTop: 12, paddingBottom: 26, gap: 6, borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl, overflow: 'hidden' },
+  hero: { backgroundColor: colors.primary, padding: 20, paddingTop: 12, paddingBottom: 26, gap: 6, borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl, overflow: 'hidden' },
   stats: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderRadius: radius.lg, paddingVertical: 16, marginTop: 16, ...shadow.lg },
   divider: { width: 1, height: 28, backgroundColor: colors.line },
   statN: { fontSize: 24, fontWeight: '800', color: colors.primary, letterSpacing: -0.5 },

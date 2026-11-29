@@ -90,6 +90,8 @@ export default function TakeQuiz() {
   const [left, setLeft] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [showNav, setShowNav] = useState(false);
+  /** Shown when the student tries to go on without answering the current question. */
+  const [needAnswer, setNeedAnswer] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'phone'>('idle');
   const submitted = useRef(false);
   const dirty = useRef(false);
@@ -254,6 +256,25 @@ export default function TakeQuiz() {
   const isLast = index >= questions.length - 1;
   const answered = questions.filter((qq) => isAnswered(qq, answers[qq.id])).length;
   const order = session.choice_orders[q.id] ?? q.choices.map((_, i) => i);
+  // Students answer in order: they can go back to any question, but not past one they haven't answered.
+  const currentDone = isAnswered(q, answers[q.id]);
+  const firstOpen = questions.findIndex((qq) => !isAnswered(qq, answers[qq.id]));
+  const reachable = (i: number) => i <= index || firstOpen === -1 || i <= firstOpen;
+  const goNext = () => {
+    if (!currentDone) return setNeedAnswer(true);
+    setNeedAnswer(false);
+    setIndex((i) => i + 1);
+  };
+  const goTo = (i: number) => {
+    if (!reachable(i)) {
+      setNeedAnswer(true);
+      setShowNav(false);
+      return;
+    }
+    setNeedAnswer(false);
+    setIndex(i);
+    setShowNav(false);
+  };
   const saveText = { idle: '', saving: 'Saving…', saved: 'All answers saved', phone: 'Saved on this phone' }[saveState];
 
   const exit = () =>
@@ -271,6 +292,7 @@ export default function TakeQuiz() {
     ]);
 
   const confirmSubmit = () => {
+    if (!currentDone) return setNeedAnswer(true);
     const missing = questions.length - answered;
     if (missing > 0)
       Alert.alert(`Submit ${noun}?`, `You left ${missing} question${missing === 1 ? '' : 's'} unanswered.`, [
@@ -316,12 +338,10 @@ export default function TakeQuiz() {
               return (
                 <Pressable
                   key={qq.id}
-                  onPress={() => {
-                    setIndex(i);
-                    setShowNav(false);
-                  }}
-                  accessibilityLabel={`Question ${i + 1}${done ? ', answered' : ''}`}
-                  style={[styles.navDot, done && styles.navDone, here && styles.navHere]}>
+                  onPress={() => goTo(i)}
+                  accessibilityLabel={`Question ${i + 1}${done ? ', answered' : reachable(i) ? '' : ', locked until you answer the earlier questions'}`}
+                  accessibilityState={{ disabled: !reachable(i) }}
+                  style={[styles.navDot, done && styles.navDone, here && styles.navHere, !reachable(i) && { opacity: 0.35 }]}>
                   <Text style={[styles.navText, (done || here) && { color: here ? colors.text : colors.onPrimary }]}>{i + 1}</Text>
                 </Pressable>
               );
@@ -332,11 +352,20 @@ export default function TakeQuiz() {
       <Screen
         footer={
           <Row>
-            <Button title="Back" variant="secondary" disabled={index === 0} style={{ flex: 1 }} onPress={() => setIndex((i) => i - 1)} />
+            <Button
+              title="Back"
+              variant="secondary"
+              disabled={index === 0}
+              style={{ flex: 1 }}
+              onPress={() => {
+                setNeedAnswer(false);
+                setIndex((i) => i - 1);
+              }}
+            />
             {isLast ? (
-              <Button title="Submit" icon="checkmark" style={{ flex: 2 }} loading={submitting} onPress={confirmSubmit} />
+              <Button title="Submit" icon="checkmark" style={[{ flex: 2 }, !currentDone && { opacity: 0.5 }]} loading={submitting} onPress={confirmSubmit} />
             ) : (
-              <Button title="Next" iconRight="arrow-forward" style={{ flex: 2 }} onPress={() => setIndex((i) => i + 1)} />
+              <Button title="Next" iconRight="arrow-forward" style={[{ flex: 2 }, !currentDone && { opacity: 0.5 }]} onPress={goNext} />
             )}
           </Row>
         }>
@@ -427,6 +456,13 @@ export default function TakeQuiz() {
           />
         ) : null}
 
+        {needAnswer && !currentDone ? (
+          <View style={styles.needAnswer} accessibilityLiveRegion="polite" accessibilityRole="alert">
+            <Ionicons name="alert-circle" size={18} color={colors.danger} />
+            <Text style={styles.needAnswerText}>Answer this question before you go on.</Text>
+          </View>
+        ) : null}
+
         <Caption style={{ textAlign: 'center' }}>
           {answered} of {questions.length} answered{saveText ? ` · ${saveText}` : ''}
         </Caption>
@@ -436,6 +472,8 @@ export default function TakeQuiz() {
 }
 
 const styles = themed(() => StyleSheet.create({
+  needAnswer: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: radius.md, backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: colors.dangerLine },
+  needAnswerText: { flex: 1, color: colors.danger, fontSize: 14, fontWeight: '700' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12 },
   qTitle: { fontSize: 15, fontWeight: '800', color: colors.text },
   timer: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.primarySoft, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill },

@@ -1,14 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
-import { Caption } from '@/components/ui';
+import { ReactionsSheet, type Reactor } from '@/components/reactions-sheet';
+import { Caption, useRevealInput } from '@/components/ui';
 import { colors, radius, themed } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import {
   deleteThreadMessage,
   fetchAnnouncementMentionOptions,
+  fetchReactorNames,
   fetchThreadMessages,
   reactThreadMessage,
   sendThreadMessage,
@@ -18,6 +20,7 @@ import {
   type ThreadKind,
 } from '@/lib/data';
 import { REACTIONS, shortTime } from '@/lib/messages';
+import { useLayout } from '@/lib/responsive';
 import { supabase } from '@/lib/supabase';
 
 const hasMentionToken = (message: string, name: string) => {
@@ -46,14 +49,31 @@ export function AnnouncementChat({ announcementId, kind = 'announcement' }: { an
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [menu, setMenu] = useState<AnnouncementMessage | null>(null);
+  /** Names of everyone who reacted (user id → name), for "who reacted". */
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [who, setWho] = useState<Reactor[] | null>(null);
   const [mentionOptions, setMentionOptions] = useState<AnnouncementMentionOption[]>([]);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [selectedMentions, setSelectedMentions] = useState<AnnouncementMentionOption[]>([]);
 
+  // The messages scroll in their own box, newest at the bottom right above the input (like Messages).
+  // It stays on the newest message unless the person scrolled up to read older ones.
+  const { height } = useLayout();
+  const revealInput = useRevealInput();
+  const listRef = useRef<ScrollViewInstance>(null);
+  const atBottom = useRef(true);
+  const toBottom = (animated = false) => requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated }));
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => atBottom.current && toBottom());
+    return () => sub.remove();
+  }, []);
+
   const load = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true);
     try {
-      setMessages(await fetchThreadMessages(kind, announcementId));
+      const [list, reactorNames] = await Promise.all([fetchThreadMessages(kind, announcementId), fetchReactorNames(kind, announcementId)]);
+      setMessages(list);
+      setNames(reactorNames);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load messages.');
@@ -89,6 +109,8 @@ export function AnnouncementChat({ announcementId, kind = 'announcement' }: { an
       const sent = await sendThreadMessage(kind, announcementId, message, mentionedUserIds);
       setMessages((cur) => (cur.some((x) => x.id === sent.id) ? cur : [...cur, { ...sent, reactions: [] }]));
       setText('');
+      atBottom.current = true;
+      toBottom(true);
       setSelectedMentions([]);
       setMentionQuery(null);
     } catch (e) {
@@ -155,6 +177,17 @@ export function AnnouncementChat({ announcementId, kind = 'announcement' }: { an
   const matching = mentionQuery === null ? [] : mentionOptions.filter((m) => m.full_name.toLowerCase().replace(/\s+/g, ' ').includes(mentionQuery.toLowerCase().replace(/\s+/g, ' ')));
   const suggestions = mentionQuery === null ? [] : (matching.length ? matching : mentionOptions).slice(0, 6);
   const shown = messages;
+  /** Who reacted to a message, with names (you, then from the class list, then from who posted here). */
+  const reactorsOf = (m: AnnouncementMessage): Reactor[] =>
+    (m.reactions ?? []).map((r) => ({
+      userId: r.user_id,
+      emoji: r.emoji,
+      mine: r.user_id === userId,
+      name:
+        r.user_id === userId
+          ? 'You'
+          : names[r.user_id] ?? mentionOptions.find((o) => o.user_id === r.user_id)?.full_name ?? messages.find((x) => x.author_id === r.user_id)?.author_name ?? 'Class member',
+    }));
   const canDelete = (m: AnnouncementMessage) => m.author_id === userId || role === 'instructor';
 
   return (
@@ -171,6 +204,19 @@ export function AnnouncementChat({ announcementId, kind = 'announcement' }: { an
         <Caption>{kind === 'activity' ? (role === 'student' ? 'Have a question about this activity? Chat here; your instructor and classmates can answer.' : 'No chats yet. Students can ask about this activity here.') : 'No messages yet. Ask a question or say something to the class.'}</Caption>
       ) : null}
 
+      {shown.length ? (
+      <ScrollView
+        ref={listRef}
+        style={{ maxHeight: Math.max(220, Math.min(440, height * 0.45)) }}
+        contentContainerStyle={{ paddingVertical: 4, gap: 6 }}
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={32}
+        onScroll={(e) => {
+          const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+          atBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 40;
+        }}
+        onContentSizeChange={() => atBottom.current && toBottom()}>
       {shown.map((m, i) => {
         const own = m.author_id === userId;
         const prev = shown[i - 1];
@@ -203,18 +249,25 @@ export function AnnouncementChat({ announcementId, kind = 'announcement' }: { an
                   </Pressable>
                 )}
                 {total && !m.deleted_at ? (
-                  <View style={styles.reactions}>
+                  <Pressable
+                    onPress={() => setWho(reactorsOf(m))}
+                    hitSlop={8}
+                    style={styles.reactions}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${total} ${total === 1 ? 'reaction' : 'reactions'}. Show who reacted`}>
                     <Text style={styles.reactionsText}>
                       {Object.keys(counts).join('')}
                       {total > 1 ? ` ${total}` : ''}
                     </Text>
-                  </View>
+                  </Pressable>
                 ) : null}
               </View>
             </View>
           </View>
         );
       })}
+      </ScrollView>
+      ) : null}
 
       {error ? <Caption style={{ color: colors.danger }}>{error}</Caption> : null}
       {mentionQuery !== null ? (
@@ -234,6 +287,12 @@ export function AnnouncementChat({ announcementId, kind = 'announcement' }: { an
           accessibilityLabel="Write a message"
           value={text}
           onChangeText={updateText}
+          onFocus={() => {
+            // Tapping the box moves it up above the keyboard, with the newest messages right above it.
+            atBottom.current = true;
+            toBottom();
+            revealInput();
+          }}
           placeholder={kind === 'activity' ? 'Write in the activity chat…' : 'Write a message… (@ to mention)'}
           placeholderTextColor={colors.muted}
           multiline
@@ -285,6 +344,7 @@ export function AnnouncementChat({ announcementId, kind = 'announcement' }: { an
           ) : null}
         </Pressable>
       </Modal>
+      <ReactionsSheet reactors={who} onClose={() => setWho(null)} />
     </View>
   );
 }
@@ -315,7 +375,7 @@ const styles = themed(() =>
     input: { flex: 1, minHeight: 40, maxHeight: 110, paddingHorizontal: 14, paddingTop: 9, paddingBottom: 9, borderWidth: 1.5, borderColor: colors.line, borderRadius: 20, color: colors.text, fontSize: 14.5, backgroundColor: colors.background, textAlignVertical: 'top' },
     sendButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, borderRadius: 20 },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'center', padding: 24 },
-    menu: { backgroundColor: colors.card, borderRadius: 20, padding: 12, gap: 6 },
+    menu: { backgroundColor: colors.card, borderRadius: 20, padding: 12, gap: 6, width: '100%', maxWidth: 420, alignSelf: 'center' },
     reactBar: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: colors.background, borderRadius: 999, padding: 6 },
     reactBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
     reactOn: { backgroundColor: colors.primarySoft },

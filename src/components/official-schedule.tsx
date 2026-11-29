@@ -1,12 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Caption, Card, Empty, H2, Label, Row } from '@/components/ui';
-import { colors, radius, themed } from '@/constants/theme';
+import { colors, getA11y, radius, themed } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
 import { fetchMyTimetable, type OfficialClass, type Term } from '@/lib/data';
 import { DAY_SHORT, DAYS, fmtTime } from '@/lib/format';
+import { useLayout } from '@/lib/responsive';
 
 const localDay = (iso: string) => {
   const [y, m, d] = iso.split('-').map(Number);
@@ -243,6 +244,11 @@ export function WeekPlanner({
  * Student:    Day · Time · Subject · Room · Instructor, grouped by day (it is always their own section).
  */
 export function ScheduleTable({ classes, emptyBody, viewer = 'instructor' }: { classes: OfficialClass[]; emptyBody: string; viewer?: 'student' | 'instructor' }) {
+  // Narrowest the table can be and still read well (wider with bigger text). On smaller screens it
+  // keeps that width and scrolls sideways instead of squeezing the columns.
+  const { contentWidth } = useLayout();
+  const minTable = Math.round(340 * getA11y().scale);
+  const scroll = contentWidth < minTable;
   if (!classes.length) return <Empty icon="calendar-outline" title="No official classes yet" body={emptyBody} />;
   const student = viewer === 'student';
   const rows = [...classes].sort((a, b) =>
@@ -252,8 +258,8 @@ export function ScheduleTable({ classes, emptyBody, viewer = 'instructor' }: { c
   );
   const short = (t: string) => fmtTime(t).replace(' AM', 'a').replace(' PM', 'p');
   let group = -1;
-  return (
-    <View style={styles.table}>
+  const table = (
+    <View style={[styles.table, scroll && { width: minTable }]}>
       <View style={[styles.tr, styles.thead]}>
         {student ? null : <Text style={[styles.th, styles.cSec]}>Section</Text>}
         <Text style={[styles.th, styles.cDay]}>Day</Text>
@@ -297,6 +303,13 @@ export function ScheduleTable({ classes, emptyBody, viewer = 'instructor' }: { c
       })}
     </View>
   );
+  return scroll ? (
+    <ScrollView horizontal showsHorizontalScrollIndicator nestedScrollEnabled accessibilityHint="Scroll sideways to see every column">
+      {table}
+    </ScrollView>
+  ) : (
+    table
+  );
 }
 
 /** Weekly teaching hours for a list of classes. */
@@ -309,7 +322,10 @@ export function weeklyHours(classes: OfficialClass[]) {
   return Math.round((mins / 60) * 10) / 10;
 }
 
-const styles = themed(() => StyleSheet.create({
+const styles = themed(() => {
+  // Fixed columns grow with the text-size setting so times never wrap.
+  const s = getA11y().scale;
+  return StyleSheet.create({
   term: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.primarySoft, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10 },
   termText: { color: colors.primary, fontWeight: '700', fontSize: 13 },
   termDates: { color: colors.textSoft, fontSize: 12, marginTop: 1 },
@@ -329,9 +345,10 @@ const styles = themed(() => StyleSheet.create({
   th: { fontSize: 10.5, fontWeight: '700', color: colors.onPrimary },
   td: { fontSize: 11, color: colors.textSoft },
   tdSmall: { fontSize: 10, color: colors.muted },
-  cDay: { width: 30 },
-  cTime: { width: 66 },
+  cDay: { width: 30 * s },
+  cTime: { width: 66 * s },
   cSubj: { flex: 1.3 },
   cSec: { flex: 1 },
   cRoom: { flex: 1 },
-}));
+  });
+});

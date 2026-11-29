@@ -43,8 +43,9 @@ export default function Welcome() {
   const { width: w, height: h } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const compact = h < 720;
+  const tiny = h < 620; // very short phones
   const heroH = Math.round(h * (compact ? 0.53 : 0.58));
-  const seal = compact ? 100 : 130;
+  const seal = tiny ? 80 : compact ? 100 : 130;
 
   return (
     <View style={styles.root}>
@@ -63,7 +64,7 @@ export default function Welcome() {
           <Rect width={w} height={heroH} fill="url(#fade)" />
         </Svg>
 
-        <View style={[styles.hero, { paddingTop: insets.top + 100, paddingBottom: compact ? 36 : 52 }]}>
+        <View style={[styles.hero, { paddingTop: insets.top + (tiny ? 24 : compact ? 56 : 100), paddingBottom: compact ? 36 : 52 }]}>
           <Animated.View entering={FadeIn.duration(700)} style={{ marginBottom: 6 }}>
             <Image source={SEAL} style={{ width: seal, height: seal }} resizeMode="contain" accessibilityLabel="Cavite State University seal" />
           </Animated.View>
@@ -119,7 +120,7 @@ const styles = themed(() => StyleSheet.create({
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 10,
   },
-  sheet: { flex: 1, justifyContent: 'space-between', paddingHorizontal: 22, paddingTop: 4 },
+  sheet: { flex: 1, justifyContent: 'space-between', paddingHorizontal: 22, paddingTop: 4, width: '100%', maxWidth: 520, alignSelf: 'center' },
   kicker: { color: colors.primary, fontSize: 15, fontWeight: '800', letterSpacing: 2.2 },
   heading: { color: '#111713', fontSize: 21, fontWeight: '700', letterSpacing: -0.3 },
   card: {

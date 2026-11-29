@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -8,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { MenuSheet } from '@/components/menu-sheet';
+import { ReactionsSheet, type Reactor } from '@/components/reactions-sheet';
 import { Caption, Empty, Loading, useKeyboardHeight } from '@/components/ui';
 import { colors, radius, themed } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
@@ -43,6 +45,7 @@ import {
 import { cacheGet, cacheSet } from '@/lib/offline';
 import { setOpenConversation } from '@/lib/push-token';
 import { useOutbox } from '@/lib/outbox';
+import { CONTENT_MAX, useLayout } from '@/lib/responsive';
 
 type Picked = { uri: string; name: string; size?: number | null; mimeType?: string | null };
 
@@ -101,6 +104,24 @@ export default function Chat() {
       : undefined);
   const insets = useSafeAreaInsets();
   const kb = useKeyboardHeight();
+  // Oldest at the top, newest at the bottom right above the typing box. The list stays on the newest
+  // message (when it changes size, a message arrives or you send one) unless you scrolled up to read.
+  const listRef = useRef<FlatList<Message>>(null);
+  const atBottom = useRef(true);
+  const stick = useCallback(() => {
+    if (atBottom.current) listRef.current?.scrollToEnd({ animated: false });
+  }, []);
+  const toNewest = useCallback(() => {
+    atBottom.current = true;
+    requestAnimationFrame(stick);
+    setTimeout(stick, 250);
+  }, [stick]);
+  useEffect(() => {
+    toNewest();
+  }, [kb, toNewest]);
+  // On tablets / the web the conversation stays a centred column.
+  const { width } = useLayout();
+  const side = Math.max(0, (width - CONTENT_MAX) / 2);
 
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [hasMore, setHasMore] = useState(true);
@@ -117,6 +138,10 @@ export default function Chat() {
   /** The message whose reaction / delete menu is open (long press). */
   const [menu, setMenu] = useState<Message | null>(null);
   const [dots, setDots] = useState(false);
+  /** The 📎 menu: photo library, camera or file. */
+  const [attachMenu, setAttachMenu] = useState(false);
+  /** "Who reacted" to a message (tap its reactions). */
+  const [who, setWho] = useState<Reactor[] | null>(null);
   const applyReaction = useCallback((r: Reaction) => {
     setReactions((cur) => {
       const forMsg = { ...(cur[r.message_id] ?? {}) };
@@ -232,12 +257,13 @@ export default function Chat() {
     }
   };
 
-  const pick = async () => {
-    const res = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true, type: ['image/*', 'application/pdf', '*/*'] });
-    if (res.canceled) return;
+  /** Opens a picker once the 📎 menu has finished closing (iPhone can't show both at once). */
+  const afterMenu = (open: () => Promise<void>) => setTimeout(() => void open(), 450);
+
+  /** Adds picked photos / files to the message (up to 5), skipping any that can't be sent. */
+  const addFiles = (picked: Picked[]) => {
     const next = [...files];
-    for (const a of res.assets) {
-      const f = { uri: a.uri, name: a.name, size: a.size, mimeType: a.mimeType };
+    for (const f of picked) {
       const problem = fileProblem(f);
       if (problem) {
         Alert.alert('Can’t attach this file', problem);
@@ -247,6 +273,31 @@ export default function Chat() {
     }
     setFiles(next.slice(0, 5));
     if (next.length > 5) Alert.alert('Up to 5 files', 'You can attach up to 5 files per message.');
+  };
+
+  /** Photos (JPG, PNG, HEIC…) from the gallery or camera. iPhone photos are saved as JPG so they open everywhere. */
+  const pickPhotos = async (camera: boolean) => {
+    const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert(camera ? 'Camera not allowed' : 'Photos not allowed', 'Allow access in your phone Settings to send photos.');
+      return;
+    }
+    const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.8, allowsMultipleSelection: !camera, selectionLimit: Math.max(1, 5 - files.length) };
+    const res = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+    if (res.canceled) return;
+    addFiles(
+      res.assets.map((a, i) => {
+        const ext = (a.mimeType?.split('/')[1] ?? a.uri.split('.').pop() ?? 'jpg').replace('jpeg', 'jpg').toLowerCase();
+        return { uri: a.uri, name: a.fileName || `photo-${Date.now()}-${i + 1}.${ext}`, size: a.fileSize, mimeType: a.mimeType };
+      }),
+    );
+  };
+
+  /** Any file: PDF, Word, Excel, PowerPoint, text, or a photo saved in Files. */
+  const pickFiles = async () => {
+    const res = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true, type: ['image/*', 'application/pdf', '*/*'] });
+    if (res.canceled) return;
+    addFiles(res.assets.map((a) => ({ uri: a.uri, name: a.name, size: a.size, mimeType: a.mimeType })));
   };
 
   /** Sends (or re-sends) one message; queued when offline, marked failed when the server refuses. */
@@ -282,6 +333,7 @@ export default function Chat() {
       const clientId = newClientId();
       setText('');
       setFiles([]);
+      toNewest(); // jump to your new message
       await deliver({ id: clientId, client_id: clientId, conversation_id: id, sender_id: me, body, attachments, created_at: new Date().toISOString() });
     } catch (e) {
       Alert.alert('Attachment not sent', `${e instanceof Error ? e.message : String(e)} Attachments need an internet connection.`);
@@ -364,6 +416,7 @@ export default function Chat() {
       },
     ]);
 
+  const ordered = useMemo(() => (messages ? [...messages].reverse() : []), [messages]);
   const lastMine = useMemo(() => messages?.find((m) => m.sender_id === me && !m._status), [messages, me]);
   const canSend = conv ? conv.can_send : true;
 
@@ -371,7 +424,7 @@ export default function Chat() {
     <Stack.Screen
       options={{
         headerTitle: () => (
-          <Pressable onPress={showInfo} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: 260 }} accessibilityRole="button" accessibilityLabel="Contact details">
+          <Pressable onPress={showInfo} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: Math.min(width - 130, 420) }} accessibilityRole="button" accessibilityLabel="Contact details">
             <Avatar name={conv?.other_name ?? '?'} size={34} online={online} />
             <View style={{ flexShrink: 1 }}>
               <Text style={styles.headName} numberOfLines={1}>
@@ -406,22 +459,35 @@ export default function Chat() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {header}
       <FlatList
-        inverted
-        data={messages}
+        ref={listRef}
+        automaticallyAdjustContentInsets={false}
+        automaticallyAdjustKeyboardInsets={false}
+        contentInsetAdjustmentBehavior="never"
+        data={ordered}
+        onScroll={(e) => {
+          const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+          atBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 60;
+        }}
+        scrollEventThrottle={32}
+        onContentSizeChange={stick}
+        onLayout={stick}
+        // Older messages load when you scroll to the top; what you are reading stays in place.
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         keyExtractor={(m) => m.client_id ?? m.id}
-        contentContainerStyle={{ padding: 14, gap: 4 }}
-        onEndReached={loadOlder}
-        onEndReachedThreshold={0.3}
+        // Few messages (or none yet) sit at the bottom, right above the typing box, like Messenger.
+        contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', padding: 14, paddingHorizontal: 14 + side, gap: 4 }}
+        onStartReached={loadOlder}
+        onStartReachedThreshold={0.3}
         keyboardShouldPersistTaps="handled"
-        ListFooterComponent={loadingOlder ? <ActivityIndicator color={colors.primary} style={{ margin: 12 }} /> : undefined}
+        ListHeaderComponent={loadingOlder ? <ActivityIndicator color={colors.primary} style={{ margin: 12 }} /> : undefined}
         ListEmptyComponent={
-          <View style={{ transform: [{ scaleY: -1 }], padding: 30, alignItems: 'center', gap: 6 }}>
+          <View style={{ padding: 30, alignItems: 'center', gap: 6 }}>
             <Ionicons name="chatbubbles-outline" size={34} color={colors.muted} />
             <Caption style={{ textAlign: 'center' }}>Say hello to {conv?.other_name ?? 'them'}. Only the two of you can see this conversation.</Caption>
           </View>
         }
         renderItem={({ item, index }) => {
-          const older = messages[index + 1];
+          const older = ordered[index - 1];
           const newDay = !older || new Date(older.created_at).toDateString() !== new Date(item.created_at).toDateString();
           return (
             <View>
@@ -433,10 +499,31 @@ export default function Chat() {
                 onRetry={() => void deliver(item)}
                 reactions={reactions[item.id]}
                 onLongPress={() => setMenu(item)}
+                onShowReactions={() =>
+                  setWho(
+                    Object.entries(reactions[item.id] ?? {}).map(([uid, emoji]) => ({
+                      userId: uid,
+                      emoji,
+                      mine: uid === me,
+                      name: uid === me ? 'You' : conv?.other_name ?? 'Them',
+                    })),
+                  )
+                }
               />
             </View>
           );
         }}
+      />
+      <ReactionsSheet reactors={who} onClose={() => setWho(null)} />
+      <MenuSheet
+        visible={attachMenu}
+        title="Send a photo or file"
+        onClose={() => setAttachMenu(false)}
+        items={[
+          { label: 'Photo library', icon: 'images-outline', onPress: () => afterMenu(() => pickPhotos(false)) },
+          { label: 'Take a photo', icon: 'camera-outline', onPress: () => afterMenu(() => pickPhotos(true)) },
+          { label: 'File (PDF, Word, Excel…)', icon: 'document-attach-outline', onPress: () => afterMenu(pickFiles) },
+        ]}
       />
       <MenuSheet
         visible={dots}
@@ -486,10 +573,10 @@ export default function Chat() {
           ) : null}
         </Pressable>
       </Modal>
-      {typing ? <Text style={styles.typing}>{conv?.other_name?.split(/[ ,]/)[0] ?? 'They'} is typing…</Text> : null}
+      {typing ? <Text style={[styles.typing, { paddingHorizontal: 18 + side }]}>{conv?.other_name?.split(/[ ,]/)[0] ?? 'They'} is typing…</Text> : null}
 
       {canSend ? (
-        <View style={[styles.composer, { paddingBottom: (kb ? kb : insets.bottom) + 8 }]}>
+        <View style={[styles.composer, { paddingHorizontal: 12 + side, paddingBottom: (kb ? kb : insets.bottom) + 8 }]}>
           {files.length ? (
             <View style={styles.files}>
               {files.map((f, i) => (
@@ -506,7 +593,7 @@ export default function Chat() {
             </View>
           ) : null}
           <View style={styles.inputRow}>
-            <Pressable onPress={pick} hitSlop={8} accessibilityLabel="Attach a photo or file" disabled={sending}>
+            <Pressable onPress={() => setAttachMenu(true)} hitSlop={8} accessibilityLabel="Attach a photo or file" disabled={sending}>
               <Ionicons name="attach" size={24} color={colors.primary} />
             </Pressable>
             <TextInput
@@ -522,6 +609,7 @@ export default function Chat() {
               returnKeyType="send"
               submitBehavior="submit"
               onSubmitEditing={() => void send()}
+              onFocus={toNewest}
               style={styles.input}
               accessibilityLabel="Message"
             />
@@ -536,7 +624,7 @@ export default function Chat() {
           </View>
         </View>
       ) : (
-        <View style={[styles.closed, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={[styles.closed, { paddingHorizontal: 12 + side, paddingBottom: insets.bottom + 12 }]}>
           <Caption style={{ textAlign: 'center' }}>You no longer share an active class, so new messages can’t be sent. The conversation stays here.</Caption>
         </View>
       )}
@@ -551,6 +639,7 @@ function Bubble({
   onRetry,
   reactions,
   onLongPress,
+  onShowReactions,
 }: {
   m: Message;
   mine: boolean;
@@ -558,6 +647,7 @@ function Bubble({
   onRetry: () => void;
   reactions?: Record<string, string>;
   onLongPress: () => void;
+  onShowReactions: () => void;
 }) {
   if (m.deleted_at) {
     return (
@@ -586,12 +676,17 @@ function Bubble({
         <Text style={[styles.time, mine && { color: colors.onPrimarySoft }]}>{shortTime(m.created_at)}</Text>
       </Pressable>
       {total ? (
-        <View style={[styles.reactions, mine ? { marginRight: 8 } : { marginLeft: 8 }]} accessibilityLabel={`Reactions: ${Object.entries(counts).map(([e, n]) => `${e} ${n}`).join(', ')}`}>
+        <Pressable
+          onPress={onShowReactions}
+          hitSlop={8}
+          style={[styles.reactions, mine ? { marginRight: 8 } : { marginLeft: 8 }]}
+          accessibilityRole="button"
+          accessibilityLabel={`Reactions: ${Object.entries(counts).map(([e, n]) => `${e} ${n}`).join(', ')}. Show who reacted`}>
           <Text style={styles.reactionsText}>
             {Object.keys(counts).join('')}
             {total > 1 ? ` ${total}` : ''}
           </Text>
-        </View>
+        </Pressable>
       ) : null}
       {status ? <Caption style={m._status === 'failed' ? { color: colors.danger } : undefined}>{status}</Caption> : receipt ? <Caption>{receipt}</Caption> : null}
     </View>
@@ -601,6 +696,9 @@ function Bubble({
 /** A photo shows inline; other files as a chip. Both open from a private, short-lived link. */
 function FileView({ f, mine }: { f: MessageFile; mine: boolean }) {
   const image = f.type.startsWith('image/');
+  // Photos shrink on small phones so the bubble never runs off the screen.
+  const { width } = useLayout();
+  const size = Math.min(210, Math.round(width * 0.58));
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!image) return;
@@ -622,7 +720,7 @@ function FileView({ f, mine }: { f: MessageFile; mine: boolean }) {
   if (image) {
     return (
       <Pressable onPress={open} accessibilityRole="imagebutton" accessibilityLabel={f.name}>
-        {url ? <Image source={{ uri: url }} style={styles.image} resizeMode="cover" /> : <View style={[styles.image, { alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={colors.primary} /></View>}
+        {url ? <Image source={{ uri: url }} style={[styles.image, { width: size, height: size }]} resizeMode="cover" /> : <View style={[styles.image, { width: size, height: size, alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={colors.primary} /></View>}
       </Pressable>
     );
   }
@@ -666,7 +764,7 @@ const styles = themed(() =>
     reactions: { marginTop: -8, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
     reactionsText: { fontSize: 13 },
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'center', padding: 24 },
-    menu: { backgroundColor: colors.card, borderRadius: 20, padding: 12, gap: 6 },
+    menu: { backgroundColor: colors.card, borderRadius: 20, padding: 12, gap: 6, width: '100%', maxWidth: 420, alignSelf: 'center' },
     reactBar: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: colors.background, borderRadius: 999, padding: 6 },
     reactBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
     reactOn: { backgroundColor: colors.primarySoft },

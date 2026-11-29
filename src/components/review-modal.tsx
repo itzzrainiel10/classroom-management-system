@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 
 import { Button, Caption } from '@/components/ui';
 import { colors, radius, shadow, themed } from '@/constants/theme';
+import { useLayout } from '@/lib/responsive';
 
 /** "Check your details" sheet shown before a renewal is sent: every value, then Edit or Confirm. */
 export function ReviewModal({
@@ -26,6 +27,7 @@ export function ReviewModal({
   onEdit: () => void;
   onConfirm: () => void;
 }) {
+  const { height } = useLayout();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={busy ? () => undefined : onEdit} statusBarTranslucent>
       <View style={styles.backdrop}>
@@ -40,7 +42,7 @@ export function ReviewModal({
             </View>
           </View>
 
-          <ScrollView style={{ maxHeight: 360 }} contentContainerStyle={styles.list}>
+          <ScrollView style={{ maxHeight: Math.min(360, height * 0.45) }} contentContainerStyle={styles.list}>
             {rows.map(([label, value], i) => (
               <View key={label} style={[styles.row, i > 0 && styles.rowLine]}>
                 <Text style={styles.label}>{label}</Text>
@@ -73,7 +75,7 @@ export function ReviewModal({
 const styles = themed(() =>
   StyleSheet.create({
     backdrop: { flex: 1, backgroundColor: 'rgba(10, 20, 15, 0.55)', justifyContent: 'center', padding: 20 },
-    sheet: { backgroundColor: colors.card, borderRadius: radius.xl, padding: 18, gap: 14, ...shadow.lg },
+    sheet: { backgroundColor: colors.card, borderRadius: radius.xl, padding: 18, gap: 14, width: '100%', maxWidth: 520, alignSelf: 'center', ...shadow.lg },
     head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     icon: { width: 40, height: 40, borderRadius: radius.md, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
     title: { color: colors.text, fontSize: 18, fontWeight: '800' },

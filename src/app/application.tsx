@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DepartmentSelect } from '@/components/department-select';
 import { HeroBackdrop, HeroTopBar } from '@/components/hero';
 import { NoticeCard, useNotifications } from '@/components/notifications';
-import { Button, Caption, Card, Field, Label, Screen } from '@/components/ui';
+import { Button, Caption, Card, Field, Label, Screen, Bleed } from '@/components/ui';
 import { colors, radius, themed } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { fetchMyApplication, submitApplication, uploadProof, type ApplicationRow } from '@/lib/data';
@@ -80,7 +80,7 @@ export default function ApplicationScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.primary }} edges={['top']}>
       <Screen onRefresh={check}>
-        <View style={styles.hero}>
+        <Bleed style={styles.hero}>
           <HeroBackdrop />
           <HeroTopBar
             role="Instructor applicant"
@@ -102,7 +102,7 @@ export default function ApplicationScreen() {
             <Text style={[styles.statusText, { color: rejected ? colors.danger : colors.goldInk }]}>{rejected ? 'Rejected' : 'Pending review'}</Text>
             {row?.submitted_at ? <Text style={styles.statusDate}>Sent {fmtDateTime(row.submitted_at)}</Text> : null}
           </View>
-        </View>
+        </Bleed>
 
         {rejected ? (
           <Card style={{ gap: 6, backgroundColor: colors.dangerSoft, borderColor: colors.dangerSoft }}>
@@ -160,7 +160,7 @@ export default function ApplicationScreen() {
 }
 
 const styles = themed(() => StyleSheet.create({
-  hero: { backgroundColor: colors.primary, marginHorizontal: -20, marginTop: -20, padding: 20, paddingTop: 12, paddingBottom: 24, gap: 8, borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl, overflow: 'hidden' },
+  hero: { backgroundColor: colors.primary, padding: 20, paddingTop: 12, paddingBottom: 24, gap: 8, borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl, overflow: 'hidden' },
   title: { color: colors.onPrimary, fontSize: 26, fontWeight: '800', letterSpacing: -0.6 },
   sub: { color: colors.onPrimarySoft, fontSize: 14, lineHeight: 20 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7, marginTop: 6 },

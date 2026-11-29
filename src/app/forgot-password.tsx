@@ -164,7 +164,8 @@ export default function ForgotPassword() {
 
 const styles = themed(() => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 22, gap: 22, flexGrow: 1 },
+  // Forms stay phone-width on tablets and the web.
+  content: { padding: 22, gap: 22, flexGrow: 1, width: '100%', maxWidth: 524, alignSelf: 'center' },
   back: {
     width: 40,
     height: 40,

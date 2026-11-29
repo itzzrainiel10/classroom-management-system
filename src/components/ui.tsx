@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Dimensions,
   Keyboard,
   Platform,
   Pressable,
@@ -11,6 +12,7 @@ import {
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
   type StyleProp,
   type TextInputProps,
   type TextStyle,
@@ -19,6 +21,7 @@ import {
 
 import { colors, radius, shadow, text, themed } from '@/constants/theme';
 import { phDigits, phLocal, phStored } from '@/lib/phone';
+import { CONTENT_MAX, centered, useLayout } from '@/lib/responsive';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -39,6 +42,26 @@ export function useKeyboardHeight() {
   return h;
 }
 
+/** Lets a field inside a Screen (e.g. a chat box) ask to be moved up above the keyboard when tapped. */
+const RevealContext = createContext<() => void>(() => {});
+export const useRevealInput = () => useContext(RevealContext);
+
+/** The page padding of the Screen around a component (smaller on small phones, bigger on tablets). */
+const GutterContext = createContext(20);
+/**
+ * Style for a block that reaches the edges of its Screen (e.g. the green header on the home screen):
+ * cancels the page padding on the sides and top, and pads its own content by the same amount.
+ */
+export function useBleed(): ViewStyle {
+  const g = useContext(GutterContext);
+  return { marginHorizontal: -g, marginTop: -g, paddingHorizontal: g };
+}
+
+/** A block that reaches the edges of its Screen (see useBleed). */
+export function Bleed({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  return <View style={[style, useBleed()]}>{children}</View>;
+}
+
 export function Screen({
   children,
   onRefresh,
@@ -54,25 +77,83 @@ export function Screen({
   // on Android we add the keyboard's height as space, so every field can be scrolled into view.
   const kb = useKeyboardHeight();
   const androidKb = Platform.OS === 'android' ? kb : 0;
+  // Narrower padding on small phones; on tablets / the web the content stays a centred column.
+  const { gutter } = useLayout();
+
+  // When the keyboard opens (or a field is tapped while it is open), scroll so the field being typed
+  // in, e.g. a chat box, moves up to sit just above the keyboard and the bottom bar, with the
+  // messages right above it.
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  const footerH = useRef(0);
+  const kbTop = useRef<number | null>(null); // top edge of the keyboard on screen
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const hasFooter = !!footer;
+
+  const revealOnce = () => {
+    const input = TextInput.State.currentlyFocusedInput?.();
+    if (!input || !scrollRef.current || kbTop.current === null) return;
+    input.measureInWindow((_x, y, _w, h) => {
+      if (kbTop.current === null) return;
+      // With a bottom bar (Save, Submit…) the field must also clear the bar, which sits on the keyboard.
+      const visibleBottom = hasFooter ? Math.min(kbTop.current, Dimensions.get('window').height - footerH.current) : kbTop.current;
+      const over = y + h + 16 - visibleBottom;
+      if (over > 1) scrollRef.current?.scrollTo({ y: offset.current + over, animated: true });
+    });
+  };
+  const reveal = () => {
+    timers.current.forEach(clearTimeout);
+    // Try again while the keyboard slides up and the extra space is laid out.
+    timers.current = [60, 250, 500].map((ms) => setTimeout(revealOnce, ms));
+  };
+
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
+      kbTop.current = e.endCoordinates.screenY || Dimensions.get('window').height - e.endCoordinates.height;
+      reveal();
+    });
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => {
+      kbTop.current = null;
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+      timers.current.forEach(clearTimeout);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
+        ref={scrollRef}
+        onScroll={(e) => {
+          offset.current = e.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.screenContent, androidKb && !footer ? { paddingBottom: 56 + androidKb } : null]}
+        contentContainerStyle={[styles.screenContent, { paddingHorizontal: gutter, paddingTop: gutter }, centered(CONTENT_MAX + gutter * 2), androidKb && !footer ? { paddingBottom: 56 + androidKb } : null]}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} /> : undefined}>
-        {children}
+        <GutterContext.Provider value={gutter}>
+          <RevealContext.Provider value={reveal}>{children}</RevealContext.Provider>
+        </GutterContext.Provider>
       </ScrollView>
       {/* The bottom bar (Save, Submit…) sits just above the keyboard while it is open. */}
-      {footer ? <View style={[styles.footer, kb ? { paddingBottom: kb + 12 } : null]}>{footer}</View> : null}
+      {footer ? (
+        <View style={[styles.footer, kb ? { paddingBottom: kb + 12 } : null]} onLayout={(e) => (footerH.current = e.nativeEvent.layout.height)}>
+          <View style={centered(CONTENT_MAX)}>{footer}</View>
+        </View>
+      ) : null}
     </View>
   );
 }
 
 /** "CvSU / INSTRUCTOR" breadcrumb + title, as on every CMS screen. */
 export function AppHeader({ crumb, title, subtitle, right }: { crumb: string; title: string; subtitle?: string; right?: ReactNode }) {
+  const { compact } = useLayout();
   return (
     <View style={{ gap: 10 }}>
       <View style={styles.crumbChip}>
@@ -81,7 +162,7 @@ export function AppHeader({ crumb, title, subtitle, right }: { crumb: string; ti
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
         <View style={{ flex: 1, gap: 4 }}>
-          <Text style={text.display}>{title}</Text>
+          <Text style={[text.display, compact && { fontSize: text.display.fontSize * 0.86, lineHeight: text.display.lineHeight * 0.86 }]}>{title}</Text>
           {subtitle ? <Text style={text.caption}>{subtitle}</Text> : null}
         </View>
         {right}
@@ -264,7 +345,9 @@ export function QuizStatusPill({ status, kind }: { status: 'draft' | 'published'
 export function Stat({ label, value, style }: { label: string; value: string; style?: StyleProp<ViewStyle> }) {
   return (
     <Card style={[{ flex: 1, gap: 2, paddingVertical: 14, paddingHorizontal: 14 }, style]}>
-      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+        {value}
+      </Text>
       <Caption numberOfLines={1}>{label}</Caption>
     </Card>
   );

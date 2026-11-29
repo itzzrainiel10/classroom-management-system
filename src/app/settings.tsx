@@ -9,12 +9,14 @@ import { TEXT_SCALES, colors, radius, resetA11y, setA11y, shadow, themed, useA11
 import { useRemote } from '@/hooks/use-remote';
 import { useAuth } from '@/lib/auth';
 import { fetchMyRenewal } from '@/lib/renewal';
+import { useLayout } from '@/lib/responsive';
 
 /**
  * Settings: profile card, then labelled groups (Account, Preferences) of same-size rows, and
  * Sign out set apart at the bottom — the same layout as the websites' profile menu.
  */
 export default function Settings() {
+  const { height } = useLayout();
   const { fullName, email, role, signOut } = useAuth();
   const renewal = useRemote('my-renewal', fetchMyRenewal).data;
   const isStudent = role === 'student';
@@ -115,7 +117,7 @@ export default function Settings() {
               <Text style={styles.sheetDoneText}>Done</Text>
             </Pressable>
           </View>
-          <ScrollView style={{ maxHeight: 460 }}>
+          <ScrollView style={{ maxHeight: Math.min(460, height * 0.6) }}>
             <View style={styles.group}>
               <Row
                 icon="text"
@@ -297,7 +299,7 @@ const styles = themed(() =>
     },
     signOutText: { color: colors.danger, fontSize: 15.5, fontWeight: '800' },
     sheetBackdrop: { flex: 1, backgroundColor: 'rgba(10, 20, 15, 0.45)' },
-    sheet: { backgroundColor: colors.background, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: 16, paddingBottom: 34, paddingTop: 8, gap: 10, ...shadow.lg },
+    sheet: { backgroundColor: colors.background, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: 16, paddingBottom: 34, paddingTop: 8, gap: 10, width: '100%', maxWidth: 560, alignSelf: 'center', ...shadow.lg },
     sheetGrip: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line },
     sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
     sheetTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },

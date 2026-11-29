@@ -39,6 +39,13 @@
       ],
       "expo-web-browser",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "CvSU CMS lets you choose photos to send in messages.",
+          "cameraPermission": "CvSU CMS uses the camera to scan answer sheets and to take photos to send in messages."
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "CvSU CMS uses the camera to scan paper answer sheets (OMR).",

@@ -326,6 +326,16 @@ export async function sendThreadMessage(kind: ThreadKind, id: string, message: s
   return { ...row, announcement_id: row.assignment_id };
 }
 
+/** Names of the people who reacted in a class chat (user id → name). Empty if it can't be loaded. */
+export async function fetchReactorNames(kind: ThreadKind, id: string): Promise<Record<string, string>> {
+  try {
+    const rows = must(await client().rpc('thread_reactor_names', { _kind: kind, _thread: id })) as { user_id: string; full_name: string }[];
+    return Object.fromEntries((rows ?? []).map((r) => [r.user_id, r.full_name]));
+  } catch {
+    return {};
+  }
+}
+
 export async function reactThreadMessage(kind: ThreadKind, messageId: string, emoji: string | null) {
   must(await client().rpc(THREADS[kind].react, { _message: messageId, _emoji: emoji }));
 }

@@ -45,7 +45,7 @@ export function MenuSheet({ visible, title, items, onClose }: { visible: boolean
 const styles = themed(() =>
   StyleSheet.create({
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
-    sheet: { backgroundColor: colors.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 10, paddingHorizontal: 10 },
+    sheet: { backgroundColor: colors.card, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 10, paddingHorizontal: 10, width: '100%', maxWidth: 560, alignSelf: 'center' },
     title: { fontSize: 13, fontWeight: '800', color: colors.textSoft, paddingHorizontal: 12, paddingVertical: 8 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 12, borderRadius: 12 },
     label: { fontSize: 16, fontWeight: '700', color: colors.text },
