@@ -1061,3 +1061,34 @@ html[data-contrast='high'] .badge { outline: 1px solid currentColor; }
 .dm-dots-menu button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: var(--radius-sm); cursor: pointer; color: var(--text); font-weight: 600; }
 .dm-dots-menu button:hover { background: var(--primary-tint); }
 .dm-dots-menu button.danger { color: var(--danger); }
+
+/* ============ Small screens: everything fits the width (phones and small tablets) ============ */
+@media (max-width: 860px) {
+  /* Forms set their own columns in some pages (e.g. Attendance): one column here. */
+  .form-grid { grid-template-columns: 1fr !important; }
+}
+@media (max-width: 560px) {
+  /* Filters: one per row, full width (some have a fixed minimum width in the page). */
+  .filters { flex-direction: column; align-items: stretch; }
+  .filters > * { width: 100%; }
+  .filters .select, .filters .input { width: 100% !important; min-width: 0 !important; }
+  /* Pop-ups open as a sheet from the bottom, full width. */
+  .overlay { padding: 0; place-items: end center; }
+  .modal { width: 100%; max-width: 100% !important; max-height: 92vh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .modal-foot { border-radius: 0; }
+  .modal-foot .btn { flex: 1 1 auto; }
+  /* Lists and cards: tighter padding; rows wrap instead of running off the screen. */
+  .list-item { padding: 12px 14px; flex-wrap: wrap; }
+  .card-head { padding: 14px 16px; }
+  .card-pad { padding: 16px; }
+  .post-actions .btn { flex: 1 1 auto; justify-content: center; }
+  /* Tabs and toggles scroll sideways instead of wrapping into many lines. */
+  .tabs { flex-wrap: nowrap; }
+  .tabs button, .tabs a.tab-link { flex: 0 0 auto; }
+  .view-toggle { max-width: 100%; overflow-x: auto; }
+  .hbar { grid-template-columns: minmax(80px, 1fr) 2fr 44px; gap: 8px; }
+  .quick { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
+}
+@media (max-width: 380px) {
+  .grid-4, .grid-6, .quick { grid-template-columns: 1fr; }
+}
