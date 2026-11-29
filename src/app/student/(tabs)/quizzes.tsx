@@ -3,18 +3,21 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader, Caption, Card, Empty, H2, Label, Loading, OfflineNote, Pill, Row, Screen, Segmented } from '@/components/ui';
+import { AppHeader, Caption, Card, Empty, H2, Label, Loading, OfflineNote, Row, Screen, Segmented } from '@/components/ui';
 import { colors } from '@/constants/theme';
+import { isAvailable, isCompleted, QuizBadge, quizHref } from '@/components/quiz-badge';
+import { useMarkSeen } from '@/hooks/use-seen';
 import { useStudentHome } from '@/hooks/use-student';
-import { fmtDate, pct } from '@/lib/format';
+import { quizAvailability } from '@/lib/data';
 
 export default function StudentQuizzes() {
   const { data, loading, offline, savedAt, refresh } = useStudentHome();
   const [tab, setTab] = useState<'available' | 'completed'>('available');
   const quizzes = data?.quizzes ?? [];
-  const available = quizzes.filter((q) => q.attempts.length === 0);
-  const completed = quizzes.filter((q) => q.attempts.length > 0);
+  const available = quizzes.filter(isAvailable);
+  const completed = quizzes.filter(isCompleted);
   const list = tab === 'available' ? available : completed;
+  useMarkSeen('quizzes', data ? quizzes.map((q) => q.id) : undefined);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
@@ -34,13 +37,14 @@ export default function StudentQuizzes() {
           <Empty icon="create-outline" title={tab === 'available' ? 'You’re all caught up' : 'No completed quizzes yet'} body={tab === 'available' ? 'New quizzes from your instructors appear here.' : 'Quizzes you finish show up here with your score.'} />
         ) : null}
         {list.map((q) => {
-          const a = q.attempts[0];
+          const s = quizAvailability(q, q.mine);
+          const label = { open: 'Available', retake: 'Try again', in_progress: 'In progress', not_open: 'Coming up', closed: 'Missed', waiting: 'Submitted', done: 'Completed' }[s.state];
           return (
-            <Pressable key={q.id} onPress={() => router.push(a ? `/student/quiz/result/${q.id}` : `/student/quiz/${q.id}`)} style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
+            <Pressable key={q.id} onPress={() => router.push(tab === 'completed' && s.submitted ? `/student/quiz/result/${q.id}` : quizHref(q))} style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
               <Card style={{ gap: 8 }}>
                 <Row style={{ justifyContent: 'space-between' }}>
-                  <Label>{a ? 'Completed' : 'Available'}</Label>
-                  {a ? (a.needs_grading ? <Pill label="Being graded" tone="gold" /> : <Pill label={`${pct(a.score, a.total)}% · ${pct(a.score, a.total) >= q.passing_score ? 'Passed' : 'Failed'}`} tone={pct(a.score, a.total) >= q.passing_score ? 'green' : 'red'} />) : <Pill label={`Due ${fmtDate(q.due_at)}`} tone="gold" />}
+                  <Label>{label}</Label>
+                  <QuizBadge q={q} />
                 </Row>
                 <View>
                   <H2>{q.title}</H2>

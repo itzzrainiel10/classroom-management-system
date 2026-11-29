@@ -52,7 +52,8 @@ Everything the server needs lives in `supabase/`:
 - `migrations/20261124000000_initial_schema.sql` — the full database (tables, rules, quiz scoring).
 - `config.toml` — login settings: Google sign-in and the app's return links.
 - `.env` — your Google client ID and secret (private, not committed).
-- `tests/quiz_rules.sql` — a dry-run check of the quiz rules.
+- `tests/quiz_rules.sql`, `tests/quiz_generator_rules.sql` — dry-run checks of the quiz rules.
+- `functions/` — Edge Functions: `omr-process`, `admin-users`, `quiz-import` (reads quiz questions from files).
 
 ### One-time setup
 
@@ -178,12 +179,66 @@ Each assessment is a **Quiz** or an **Exam**, and every question has its own typ
 
 | Type | Student answers | Scoring |
 | --- | --- | --- |
-| Multiple choice | picks one of up to 4 choices | automatic |
+| Multiple choice | picks one of up to 8 choices | automatic |
 | True or False | True / False | automatic |
 | Modified True or False | True, or False + the word that makes it true | automatic (False needs the right word) |
-| Identification | types the answer | automatic; several accepted answers (`JavaScript / JS`), case and spaces ignored |
+| Identification | types the answer | chosen checking method (below) |
+| Short answer | writes a few words or a sentence | chosen checking method (below) |
 | Enumeration | fills one blank per expected item | automatic, 1 point per correct item, any order |
 | Essay | writes an answer | the instructor grades it (Monitor results → student → Grade answers) |
 
-Scoring runs on the server (`submit_quiz_v2`); students never receive the answer key. Essay points and
-feedback are saved with `grade_attempt`, which recomputes the total and notifies the student.
+**Checking methods** for Identification and Short answer: *Exact match* (several accepted answers like
+`JavaScript / JS`; capitals, spaces and end punctuation ignored), *Exact match, capitals matter*,
+*Contains all keywords* (every keyword listed must appear), or *I'll check it myself* (graded like an essay).
+
+Scoring runs on the server (`submit_quiz_v3`); students never receive the answer key. Points for essays
+and manually checked answers are saved with `grade_attempt`, which recomputes the total.
+
+### Creating a quiz on the Instructor website (Quizzes & Exams → Create)
+
+1. **Add questions**: upload a file (PDF, Word .docx, Excel .xlsx or CSV, up to 10 MB), paste questions,
+   or both. Everything found is combined; repeated questions are skipped. You can also skip and write them.
+2. **Review & edit**: every question is shown for checking. Anything the importer wasn't sure about (missing
+   answer, guessed type, no correct choice) is marked. Edit text, choices, the correct answer, type, points,
+   checking method; add, delete or reorder questions; set the points of all questions at once.
+3. **Settings**: title, class, instructions, opening date, deadline, time limit, passing score, questions per
+   student (a random set from the quiz), attempts allowed (latest counts), shuffled questions / choices,
+   and whether students see their score right away or only after you **release results**.
+4. **Publish**: a final check lists anything still missing; nothing is visible to students before this.
+
+Files are uploaded to the private `quiz-imports` bucket (each instructor's own folder) and read by the
+`quiz-import` Edge Function (`supabase/functions/quiz-import/`): `parse.ts` turns text into questions,
+`extract.ts` rebuilds Word numbering / bold answers and PDF lines. The importer understands numbered
+questions (`1.` `1)` `Q1:`), choices (`A.` `a)` `(b)`), the correct answer as `Answer: B`, `*B.`,
+`(correct)` or a bold choice, type tags (`[Essay]`, `(Short answer)`), section headings
+(`II. True or False – 2 pts each`), points (`(2 pts)`) and an `Answer Key` section at the end.
+Spreadsheets use one row per question with columns like `Question`, `Type`, `Choice A`…, `Answer`, `Points`.
+Parser tests: `node --experimental-strip-types --test supabase/functions/quiz-import/parse.test.ts`.
+
+**Students (mobile app)** start a quiz with `start_quiz`, which fixes their questions, order and
+deadline on the server: reopening the quiz resumes the same timer and the answers saved so far
+(`save_quiz_progress`, every few seconds and when the app goes to the background). When time runs out the
+answers are submitted automatically. While results are hidden, students only see "submitted"; their
+score can't be read until the instructor releases it (`set_quiz_results_released`).
+
+Deploying the importer: `npx supabase db push` (migrations) and `npx supabase functions deploy quiz-import`.
+Dry-run check of the rules: `supabase/tests/quiz_generator_rules.sql` (SQL editor; it undoes everything).
+
+## Private messages (student ↔ instructor)
+
+Students message the instructors of their classes, and instructors their enrolled students, from the
+**mobile app** (Messages on the dashboard, "Message the instructor" on a class page, the chat icon in a
+roster) and the **Instructor website** (Messages in the sidebar, "Message" in My Classes). Both use the same
+tables and server functions (`supabase/migrations/20261129000004_private_messages.sql`), so conversations,
+read status and unread counts are identical everywhere and update live (Supabase Realtime; reconnects by itself).
+
+- One conversation per student–instructor pair (`conversations`, `conversation_participants`: read status
+  and archive per person); messages are written only through `send_message`, which checks that the two
+  still share an active class, cleans the text, validates attachments (private `message-files` bucket,
+  members only, 10 MB) and stores an offline retry once (`client_id`).
+- After the semester (class archived) the history stays readable but no new messages can be sent.
+- Notifications: one in-app notice per conversation ("New message from …", tap opens the chat) and a push
+  to the other person's phones (`device_tokens`, sent by the database through `pg_net` to Expo). Push needs
+  a development or store build (`eas build`); Expo Go shows in-app notifications only.
+- Typing indicator and online status use Realtime presence on the conversation's channel.
+- Dry-run check of the rules: `supabase/tests/messages_rules.sql`.

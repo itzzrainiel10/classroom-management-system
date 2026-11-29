@@ -34,7 +34,20 @@ export type MyApplication = {
   proof_path: string | null;
 };
 
-export type Notice = { id: string; kind: string; title: string; body: string; read_at: string | null; created_at: string };
+/** `class_id` / `ref_id` say what the notice is about (e.g. the announcement of a class message); older notices have neither. */
+export type Notice = { id: string; kind: string; title: string; body: string; read_at: string | null; created_at: string; class_id?: string | null; ref_id?: string | null };
+
+/** The page a notice opens, or null when it has nothing to open. */
+export function noticeLink(n: Notice): string | null {
+  if (n.kind === 'submission') return '/assignments';
+  if (n.kind === 'activity_message') return n.ref_id ? `/assignments?activity=${n.ref_id}` : '/assignments';
+  if (n.kind === 'direct_message') return n.ref_id ? `/messages?c=${n.ref_id}` : '/messages';
+  if (n.kind === 'announcement_message' || n.kind === 'announcement_mention') {
+    return n.class_id && n.ref_id ? `/announcements?class=${n.class_id}&announcement=${n.ref_id}` : '/announcements';
+  }
+  if (n.kind === 'schedule') return '/schedule';
+  return null;
+}
 
 export type InstructorData = {
   profile: { full_name: string; email: string; created_at: string };

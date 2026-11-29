@@ -3,7 +3,8 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../services/auth';
 import { useData } from '../hooks/useData';
-import { fetchInstructorData, markNotificationsRead, type InstructorData } from '../services/instructor';
+import { fetchInstructorData, markNotificationsRead, noticeLink, type InstructorData } from '../services/instructor';
+import { useUnreadMessages } from '../services/messages';
 import { fmtDateTime } from '../services/format';
 import { Icon, type IconName } from '../components/icons';
 import { Avatar, Confirm, ErrorNote, Loading } from '../components/ui';
@@ -27,8 +28,9 @@ const NAV: { to: string; label: string; icon: IconName; group: string }[] = [
   { to: '/weekly-schedule', label: 'Weekly Schedule', icon: 'clock', group: 'Teaching' },
   { to: '/classes', label: 'My Classes & Students', icon: 'users', group: 'Classwork' },
   { to: '/quizzes', label: 'Quizzes & Exams', icon: 'clipboard', group: 'Classwork' },
-  { to: '/assignments', label: 'Assignments', icon: 'edit', group: 'Classwork' },
+  { to: '/assignments', label: 'Activities', icon: 'edit', group: 'Classwork' },
   { to: '/announcements', label: 'Announcements', icon: 'megaphone', group: 'Classwork' },
+  { to: '/messages', label: 'Messages', icon: 'mail', group: 'Classwork' },
   { to: '/attendance', label: 'Attendance', icon: 'checkCircle', group: 'Classwork' },
   { to: '/omr', label: 'OMR Management', icon: 'clipboard', group: 'Classwork' },
   { to: '/results', label: 'Monitor Results', icon: 'chart', group: 'Classwork' },
@@ -64,6 +66,12 @@ export function InstructorLayout() {
   const group = NAV.find((n) => location.pathname.startsWith(n.to))?.group ?? '';
   const current = PROFILE_PAGES[location.pathname] ?? NAV.find((n) => location.pathname.startsWith(n.to))?.label ?? 'Dashboard';
   const unread = data?.notifications.filter((n) => !n.read_at).length ?? 0;
+  const unreadMessages = useUnreadMessages();
+  // A new message also refreshes the bell (its notice is created by the server).
+  useEffect(() => {
+    void refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unreadMessages]);
 
   useEffect(() => {
     setOpen(false);
@@ -103,6 +111,11 @@ export function InstructorLayout() {
                 <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'active' : '')} title={collapsed ? n.label : undefined}>
                   <Icon name={n.icon} size={18} />
                   <span className="label">{n.label}</span>
+                  {n.to === '/messages' && unreadMessages ? (
+                    <span className="nav-count" aria-label={`${unreadMessages} unread`}>
+                      {unreadMessages > 99 ? '99+' : unreadMessages}
+                    </span>
+                  ) : null}
                 </NavLink>
               ))}
             </nav>
@@ -154,7 +167,7 @@ export function InstructorLayout() {
                   </div>
                   {data?.notifications.length ? (
                     data.notifications.slice(0, 6).map((n) => (
-                      <Link key={n.id} to="/notifications" className={`notif${n.read_at ? '' : ' unread'}`} role="menuitem">
+                      <Link key={n.id} to={noticeLink(n) ?? '/notifications'} onClick={() => setMenu(null)} className={`notif${n.read_at ? '' : ' unread'}`} role="menuitem">
                         <span className="notif-dot" />
                         <span className="notif-text">
                           <b>{n.title}</b>

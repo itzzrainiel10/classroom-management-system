@@ -1,14 +1,31 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AnnouncementChat } from '@/components/announcement-chat';
-import { Body, Card, H2 } from '@/components/ui';
+import { Card } from '@/components/ui';
 import { colors, radius, themed } from '@/constants/theme';
 import type { Announcement } from '@/lib/data';
-import { fmtDate } from '@/lib/format';
 
-/** One announcement: who posted it (instructor name), when, which class, then the message. */
+/** "November 29, 2026 · 3:15 PM" */
+function formalDate(iso: string) {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} · ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+}
+
+function Line({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.line}>
+      <Text style={styles.lineLabel}>{label}</Text>
+      <Text style={styles.lineValue}>{value}</Text>
+    </View>
+  );
+}
+
+/**
+ * An instructor's announcement, laid out like an official notice:
+ * heading, title, To / From / Date, the message, and the instructor's signature.
+ */
 export function AnnouncementCard({
   a,
   classLabel,
@@ -22,64 +39,87 @@ export function AnnouncementCard({
 }) {
   const [discussionOpen, setDiscussionOpen] = useState(discussionInitiallyOpen);
   const name = a.author_name?.trim() || fallbackName;
-  const initials =
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase())
-      .join('') || 'I';
+  const cls = classLabel ?? (a.class ? [a.class.code, a.class.section].filter(Boolean).join(' · ') : '');
   return (
-    <Card style={{ gap: 10 }}>
-      <View style={styles.head}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initials}</Text>
+    <Card style={styles.card}>
+      <View style={styles.band}>
+        <Ionicons name="megaphone-outline" size={15} color={colors.goldInk} />
+        <Text style={styles.bandText}>OFFICIAL ANNOUNCEMENT</Text>
+        {a._pending ? <Text style={styles.pending}>Sending…</Text> : null}
+      </View>
+
+      <View style={styles.body}>
+        <Text style={styles.title} accessibilityRole="header">
+          {a.title}
+        </Text>
+
+        <View style={styles.memo}>
+          <Line label="To" value={cls ? `Students of ${cls}` : 'All students of this class'} />
+          <Line label="From" value={`${name}, Instructor`} />
+          <Line label="Date" value={a._pending ? 'Not sent yet' : formalDate(a.created_at)} />
         </View>
-        <View style={{ flex: 1, gap: 1 }}>
-          <Text style={styles.name} numberOfLines={1}>
-            {name}
-          </Text>
-          <Text style={styles.meta} numberOfLines={1}>
-            Instructor · {a._pending ? 'Sending…' : fmtDate(a.created_at)}
-          </Text>
+
+        {a.message ? <Text style={styles.message}>{a.message}</Text> : null}
+
+        <View style={styles.signature}>
+          <View style={styles.signLine} />
+          <Text style={styles.signName}>{name}</Text>
+          <Text style={styles.signRole}>Instructor{a.class?.code ? `, ${a.class.code}` : ''}</Text>
         </View>
-        {classLabel ? (
-          <View style={styles.classPill}>
-            <Text style={styles.classText} numberOfLines={1}>
-              {classLabel}
-            </Text>
-          </View>
+
+        {!a._pending ? (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={discussionOpen ? 'Hide Messages' : 'Open Messages'}
+              onPress={() => setDiscussionOpen((open) => !open)}
+              style={styles.discussionToggle}>
+              <Ionicons name="chatbubbles-outline" size={17} color={colors.primary} />
+              <Text style={styles.discussionText}>{discussionOpen ? 'Hide Messages' : 'Messages'}</Text>
+              <Ionicons name={discussionOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.primary} />
+            </Pressable>
+            {discussionOpen ? <AnnouncementChat announcementId={a.id} /> : null}
+          </>
         ) : null}
       </View>
-      <H2>{a.title}</H2>
-      {a.message ? <Body>{a.message}</Body> : null}
-      {!a._pending ? (
-        <>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={discussionOpen ? 'Hide Messages' : 'Open Messages'}
-            onPress={() => setDiscussionOpen((open) => !open)}
-            style={styles.discussionToggle}>
-            <Ionicons name="chatbubbles-outline" size={17} color={colors.primary} />
-            <Text style={styles.discussionText}>{discussionOpen ? 'Hide Messages' : 'Messages'}</Text>
-            <Ionicons name={discussionOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.primary} />
-          </Pressable>
-          {discussionOpen ? <AnnouncementChat announcementId={a.id} /> : null}
-        </>
-      ) : null}
     </Card>
   );
 }
 
+const serif = Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, "Times New Roman", serif' });
+
 const styles = themed(() =>
   StyleSheet.create({
-    head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-    avatarText: { color: colors.onPrimary, fontSize: 13, fontWeight: '800' },
-    name: { color: colors.text, fontSize: 14.5, fontWeight: '800' },
-    meta: { color: colors.textSoft, fontSize: 12 },
-    classPill: { maxWidth: 120, backgroundColor: colors.primarySoft, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 3 },
-    classText: { color: colors.primary, fontSize: 11.5, fontWeight: '800' },
+    card: { padding: 0, gap: 0, overflow: 'hidden' },
+    band: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      paddingHorizontal: 16,
+      paddingVertical: 9,
+      backgroundColor: colors.goldSoft,
+      borderBottomWidth: 2,
+      borderBottomColor: colors.gold,
+    },
+    bandText: { flex: 1, color: colors.goldInk, fontSize: 11.5, fontWeight: '800', letterSpacing: 1.4 },
+    pending: { color: colors.goldInk, fontSize: 11.5, fontWeight: '700' },
+    body: { padding: 16, gap: 12 },
+    title: { fontFamily: serif, color: colors.text, fontSize: 19, fontWeight: '700', lineHeight: 25 },
+    memo: {
+      gap: 4,
+      paddingVertical: 10,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.line,
+    },
+    line: { flexDirection: 'row', gap: 10 },
+    lineLabel: { width: 44, color: colors.textSoft, fontSize: 12.5, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
+    lineValue: { flex: 1, color: colors.text, fontSize: 13.5 },
+    message: { fontFamily: serif, color: colors.text, fontSize: 15.5, lineHeight: 24 },
+    signature: { alignSelf: 'flex-end', alignItems: 'flex-end', minWidth: 150, gap: 1, marginTop: 4 },
+    signLine: { alignSelf: 'stretch', height: 1, backgroundColor: colors.textSoft, marginBottom: 4, borderRadius: radius.pill },
+    signName: { fontFamily: serif, color: colors.text, fontSize: 14, fontWeight: '700' },
+    signRole: { color: colors.textSoft, fontSize: 12 },
     discussionToggle: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
     discussionText: { flex: 1, color: colors.primary, fontSize: 13, fontWeight: '700' },
   }),

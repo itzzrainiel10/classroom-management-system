@@ -6,8 +6,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Caption, Card, Empty, Loading, Row, Screen } from '@/components/ui';
 import { colors, radius, themed } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
-import { fetchQuizToTake, typeLabel } from '@/lib/data';
-import { pct } from '@/lib/format';
+import { fetchQuizToTake, quizAvailability, typeLabel } from '@/lib/data';
+import { fmtDateTime, pct } from '@/lib/format';
 import { cacheGet } from '@/lib/offline';
 
 function Line({ label, value }: { label: string; value: string }) {
@@ -33,8 +33,27 @@ export default function QuizResult() {
   if (loading && !data) return <Loading />;
   const quiz = data?.quiz;
   const attempt = data?.attempt;
+  const mine = data?.mine;
+  const s = quiz ? quizAvailability(quiz, mine) : null;
+  const retry =
+    s?.state === 'retake' ? <Button title={`Try again (${s.used + 1} of ${s.max})`} icon="refresh" variant="secondary" onPress={() => router.replace(`/student/quiz/${id}`)} /> : null;
 
   if (!attempt) {
+    if (mine && mine.attempts_used > 0 && !mine.results_visible) {
+      // Submitted, but the instructor shows results later.
+      return (
+        <Screen footer={<Button title="Back to Dashboard" onPress={done} />}>
+          <Empty
+            icon="checkmark-done-circle-outline"
+            title="Answers submitted"
+            body={`Your instructor will release the results of “${quiz?.title ?? 'this quiz'}” later. You’ll get a notification when you can see your score.${mine.submitted_at ? `
+
+Submitted ${fmtDateTime(mine.submitted_at)}.` : ''}`}
+          />
+          {retry}
+        </Screen>
+      );
+    }
     if (pending) {
       return (
         <Screen footer={<Button title="Back to Dashboard" onPress={done} />}>
@@ -53,8 +72,9 @@ export default function QuizResult() {
   const passed = p >= (quiz?.passing_score ?? 70);
   const waiting = !!attempt.needs_grading;
   const noun = quiz?.kind === 'exam' ? 'EXAM' : 'QUIZ';
-  const questions = data?.questions ?? [];
   const items = attempt.item_scores ?? [];
+  // Only the questions this student got (a quiz may give each student a random set).
+  const questions = (data?.questions ?? []).filter((q) => items.some((x) => x.question_id === q.id));
   const minutes = attempt.started_at ? Math.max(1, Math.round((new Date(attempt.submitted_at).getTime() - new Date(attempt.started_at).getTime()) / 60000)) : null;
 
   return (
@@ -68,12 +88,15 @@ export default function QuizResult() {
         <Text style={styles.title}>{waiting ? 'Almost done!' : passed ? 'Great job!' : 'Keep practicing!'}</Text>
         <Text style={styles.sub}>
           {waiting
-            ? `${attempt.score} of ${attempt.total} points so far — your instructor still has to grade your essay.`
+            ? `${attempt.score} of ${attempt.total} points so far — your instructor still has to check some answers.`
             : `You scored ${attempt.score} out of ${attempt.total} points.`}
         </Text>
       </View>
       <Card>
-        <Line label="Questions" value={String(questions.length || items.length)} />
+        <Line label="Questions" value={String(items.length || questions.length)} />
+        {(attempt.attempts_used ?? 1) > 1 || (quiz?.max_attempts ?? 1) > 1 ? (
+          <Line label="Attempt" value={`${attempt.attempts_used ?? 1} of ${quiz?.max_attempts ?? 1} · latest counts`} />
+        ) : null}
         <Line label="Your points" value={`${attempt.score} / ${attempt.total}${waiting ? ' (so far)' : ''}`} />
         <Line label="Time taken" value={minutes ? `${minutes} min` : '—'} />
       </Card>
@@ -96,7 +119,7 @@ export default function QuizResult() {
                   </Body>
                   <Caption>{typeLabel(q.type)}</Caption>
                 </View>
-                <Caption style={{ fontWeight: '800', color: colors.text }}>{it.pending ? 'To grade' : `${it.points}/${it.max}`}</Caption>
+                <Caption style={{ fontWeight: '800', color: colors.text }}>{it.pending ? 'To check' : `${it.points}/${it.max}`}</Caption>
               </Row>
             );
           })}
@@ -106,6 +129,15 @@ export default function QuizResult() {
         <Card tone="gold" style={{ gap: 4 }}>
           <Caption style={{ fontWeight: '800', color: colors.text }}>Feedback from your instructor</Caption>
           <Body>{attempt.feedback}</Body>
+        </Card>
+      ) : null}
+      {retry}
+      {(attempt.history ?? []).length ? (
+        <Card style={{ gap: 2 }}>
+          <Caption style={{ fontWeight: '800', color: colors.text }}>Earlier attempts</Caption>
+          {(attempt.history ?? []).map((h) => (
+            <Line key={h.attempt} label={`Attempt ${h.attempt} · ${fmtDateTime(h.submitted_at)}`} value={`${h.score} / ${h.total}`} />
+          ))}
         </Card>
       ) : null}
       {waiting ? null : (

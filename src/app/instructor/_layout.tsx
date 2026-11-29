@@ -11,7 +11,8 @@ export default function InstructorLayout() {
       <Stack.Screen name="class/[id]" options={{ title: 'Manage class' }} />
       <Stack.Screen name="quiz/new" options={{ title: 'Create quiz' }} />
       <Stack.Screen name="quiz/[id]" options={{ title: 'Monitor results' }} />
-      <Stack.Screen name="assignment" options={{ title: 'Post assignment' }} />
+      <Stack.Screen name="assignment" options={{ title: 'Post activity' }} />
+      <Stack.Screen name="submissions/[id]" options={{ title: 'Submissions' }} />
       <Stack.Screen name="announcement" options={{ title: 'Announcements' }} />
       <Stack.Screen name="schedule-new" options={{ title: 'Extra class meeting' }} />
       <Stack.Screen name="attendance" options={{ title: 'Attendance' }} />

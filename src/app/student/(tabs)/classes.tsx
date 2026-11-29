@@ -4,12 +4,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppHeader, Caption, Card, Empty, H2, Label, Loading, OfflineNote, Row, Screen } from '@/components/ui';
 import { colors } from '@/constants/theme';
+import { useMarkSeen } from '@/hooks/use-seen';
 import { useStudentHome } from '@/hooks/use-student';
 import { useAuth } from '@/lib/auth';
 
 export default function StudentClasses() {
   const { email } = useAuth();
   const { data, loading, offline, savedAt, refresh } = useStudentHome();
+  useMarkSeen('classes', data ? data.classes.map((c) => c.id) : undefined);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       <Screen onRefresh={refresh}>

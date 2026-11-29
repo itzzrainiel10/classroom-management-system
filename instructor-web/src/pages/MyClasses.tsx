@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { Icon } from '../components/icons';
 import { Pager, usePaged } from '../components/pager';
 import { toast } from '../components/toast';
 import { CardHead, Confirm, Empty, ErrorNote, Field, Loading, Modal, PageHeader, Person } from '../components/ui';
 import { useData } from '../hooks/useData';
+import { startConversationWithStudent } from '../services/messages';
 import { addStudents, fetchMyClassesWithCounts, fetchRoster, isEmail, removeStudent, renameStudent, type Student } from '../services/teaching';
 
 /** My Classes: the instructor's classes and their students (add one, add many, rename, remove). */
 export default function MyClasses() {
   const classes = useData(fetchMyClassesWithCounts);
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const classId = params.get('class') ?? '';
   const setClassId = (id: string) => setParams({ class: id }, { replace: true });
   const roster = useData(() => (classId ? fetchRoster(classId) : Promise.resolve([] as Student[])), [classId]);
@@ -114,6 +116,19 @@ export default function MyClasses() {
                             <Person name={s.full_name || s.email} sub={s.email} />
                           </td>
                           <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                            <button
+                              className="btn btn-ghost btn-sm"
+                              onClick={async () => {
+                                try {
+                                  const conv = await startConversationWithStudent(classId, s.email);
+                                  navigate(`/messages?c=${conv}`);
+                                } catch (e) {
+                                  toast.error('Can’t message this student', e instanceof Error ? e.message : String(e));
+                                }
+                              }}
+                              aria-label={`Message ${s.full_name || s.email}`}>
+                              <Icon name="mail" size={14} /> Message
+                            </button>
                             <button className="btn btn-ghost btn-sm" onClick={() => setRename(s)}>
                               <Icon name="edit" size={14} /> Rename
                             </button>
@@ -147,7 +162,7 @@ export default function MyClasses() {
       {del ? (
         <Confirm
           title={`Remove ${del.full_name || del.email}?`}
-          body="They will no longer see this class, its quizzes, assignments or attendance. Their past quiz scores stay in your results."
+          body="They will no longer see this class, its quizzes, activities or attendance. Their past quiz scores stay in your results."
           confirmLabel="Remove student"
           danger
           onClose={() => setDel(null)}

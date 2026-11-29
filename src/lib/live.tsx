@@ -10,7 +10,7 @@ import { supabase } from '@/lib/supabase';
 const TABLES = [
   'semesters', 'renewals', 'sections', 'classes', 'class_students', 'class_schedules', 'instructor_schedules',
   'quizzes', 'quiz_attempts', 'assignments', 'announcements', 'attendance_sessions', 'attendance_records',
-  'notifications', 'profiles', 'instructor_profiles',
+  'notifications', 'profiles', 'instructor_profiles', 'messages', 'conversations', 'conversation_participants', 'assignment_completions', 'assignment_submissions', 'assignment_messages',
 ];
 
 const listeners = new Set<() => void>();

@@ -2,8 +2,10 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AnimatedSplash } from '@/components/animated-splash';
+import { PushSetup } from '@/components/push-setup';
 import { headerOptions, screenLayout } from '@/components/nav';
 import { colors, isDark, useThemeVersion } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
@@ -14,12 +16,14 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <OutboxProvider>
-        <LiveUpdates />
-        <Root />
-      </OutboxProvider>
-    </AuthProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <OutboxProvider>
+          <LiveUpdates />
+          <Root />
+        </OutboxProvider>
+      </AuthProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -39,10 +43,13 @@ function Root() {
 function RootStack() {
   const { status, role, application } = useAuth();
   const signedIn = status === 'signed-in';
+  const push = <PushSetup />;
   // Pending / rejected instructor applicants only get the application status screen.
   const applicant = signedIn && !role && !!application;
 
   return (
+    <>
+    {push}
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} screenLayout={screenLayout}>
       <Stack.Screen name="index" />
       <Stack.Screen name="auth-callback" />
@@ -58,6 +65,9 @@ function RootStack() {
         <Stack.Screen name="settings" options={() => ({ ...headerOptions(), headerShown: true, title: 'Settings' })} />
         <Stack.Screen name="change-password" options={() => ({ ...headerOptions(), headerShown: true, title: 'Reset password' })} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && !!role}>
+        <Stack.Screen name="messages" />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && role === 'instructor'}>
         <Stack.Screen name="instructor" />
       </Stack.Protected>
@@ -65,5 +75,6 @@ function RootStack() {
         <Stack.Screen name="student" />
       </Stack.Protected>
     </Stack>
+    </>
   );
 }

@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Caption, Card, Empty, H2, Loading, OfflineNote, Row, Screen } from '@/components/ui';
 import { colors, themed } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
+import { useAuth, type Role } from '@/lib/auth';
 import { fetchNotifications, markAllRead, type Notice } from '@/lib/data';
 import { fmtDateTime } from '@/lib/format';
 
@@ -13,11 +14,43 @@ export function useNotifications() {
   return useRemote('notifications', fetchNotifications);
 }
 
-const iconFor = (n: Notice) => (n.kind === 'application' ? (n.title.includes('not') ? 'close-circle' : 'shield-checkmark') : n.kind === 'announcement_message' || n.kind === 'announcement_mention' ? 'chatbubbles-outline' : 'calendar');
+const iconFor = (n: Notice) => (n.kind === 'application' ? (n.title.includes('not') ? 'close-circle' : 'shield-checkmark') : n.kind === 'announcement_message' || n.kind === 'announcement_mention' || n.kind === 'direct_message' ? 'chatbubbles-outline' : 'calendar');
+
+type Href = Parameters<typeof router.push>[0];
+
+/** Where tapping a notice goes in the app, or null when it has nothing to open. */
+export function noticeHref(n: Notice, role: Role | null): Href | null {
+  if (n.kind === 'activity_message' && n.ref_id) {
+    if (role === 'instructor') return { pathname: '/instructor/submissions/[id]', params: { id: n.ref_id, questions: '1' } };
+    if (role === 'student') return { pathname: '/student/assignments', params: { activityId: n.ref_id } };
+  }
+  if (n.kind === 'submission' && n.ref_id && role === 'instructor') return { pathname: '/instructor/submissions/[id]', params: { id: n.ref_id } };
+  if (n.kind === 'submission_review' && role === 'student') return '/student/assignments';
+  if (n.kind === 'direct_message' && n.ref_id) return { pathname: '/messages/[id]', params: { id: n.ref_id } };
+  const isMessage = n.kind === 'announcement_message' || n.kind === 'announcement_mention';
+  if (role === 'student') {
+    if (isMessage) return n.ref_id ? { pathname: '/student/announcements', params: { announcementId: n.ref_id } } : '/student/announcements';
+    if (n.kind === 'grade') return '/student/quizzes';
+    if (n.kind === 'schedule') return '/student/schedule';
+    if (n.kind === 'enrollment') return '/student/renew';
+  }
+  if (role === 'instructor') {
+    if (isMessage) {
+      return n.class_id && n.ref_id
+        ? { pathname: '/instructor/announcement', params: { classId: n.class_id, announcementId: n.ref_id } }
+        : '/instructor/announcement';
+    }
+    if (n.kind === 'schedule') return '/instructor/schedule';
+    if (n.kind === 'enrollment') return '/instructor/renew';
+  }
+  return null;
+}
 
 export function NoticeCard({ n }: { n: Notice }) {
+  const { role } = useAuth();
   const unread = !n.read_at;
-  return (
+  const href = noticeHref(n, role);
+  const card = (
     <Card style={[{ paddingVertical: 12 }, unread && { borderColor: colors.gold, backgroundColor: colors.unread }]}>
       <Row style={{ alignItems: 'flex-start' }}>
         <View style={[styles.icon, n.title.includes('not approved') && { backgroundColor: colors.dangerSoft }]}>
@@ -34,8 +67,15 @@ export function NoticeCard({ n }: { n: Notice }) {
             <Text style={styles.newText}>New</Text>
           </View>
         ) : null}
+        {href ? <Ionicons name="chevron-forward" size={18} color={colors.muted} style={{ alignSelf: 'center' }} /> : null}
       </Row>
     </Card>
+  );
+  if (!href) return card;
+  return (
+    <Pressable onPress={() => router.push(href)} accessibilityRole="link" accessibilityLabel={`${n.title}. Open`} style={({ pressed }) => pressed && { opacity: 0.7 }}>
+      {card}
+    </Pressable>
   );
 }
 

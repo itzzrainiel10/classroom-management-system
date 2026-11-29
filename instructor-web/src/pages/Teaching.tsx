@@ -1,45 +1,43 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { Icon } from '../components/icons';
 import { AnnouncementChat } from '../components/announcement-chat';
+import { SubmissionsModal } from '../components/submissions-modal';
 import { Pager, usePaged } from '../components/pager';
-import { CardHead, Confirm, Empty, ErrorNote, Field, Loading, Modal, PageHeader, Success, Tile } from '../components/ui';
+import { CardHead, Confirm, Empty, ErrorNote, Field, Loading, Modal, PageHeader, Tile } from '../components/ui';
 import { useData } from '../hooks/useData';
 import { downloadCsv, fmtDateTime, fmtNum } from '../services/format';
 import {
-  QUESTION_TYPES,
-  alternatives,
+  CHECK_METHODS,
   deletePost,
   deleteQuiz,
   fetchAttempt,
   fetchMyClasses,
   fetchPosts,
-  fetchQuizForEdit,
   fetchQuizzes,
   fetchRoster,
   gradeAttempt,
+  isManual,
   postAnnouncement,
   postAssignment,
   ACCEPT_FILES,
   MAX_FILE_MB,
   attachmentUrl,
   fmtSize,
+  setResultsReleased,
   type Attachment,
-  saveQuiz,
   typeLabel,
   type Attempt,
   type ClassRef,
   type KeyedQuestion,
-  type QuestionDraft,
-  type QuestionType,
   type QuizRow,
 } from '../services/teaching';
 
 const classLabel = (c: ClassRef | null | undefined) => (c ? `${c.code} · ${c.title} (${c.section})` : '—');
 const pct = (a: Attempt) => (a.total ? Math.round((a.score / a.total) * 100) : 0);
 /** ISO → value for <input type="datetime-local"> in local time. */
-const toLocalInput = (iso: string | null) => {
+export const toLocalInput = (iso: string | null) => {
   if (!iso) return '';
   const d = new Date(iso);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -47,7 +45,7 @@ const toLocalInput = (iso: string | null) => {
 
 /* ---------- Shared: class picker ---------- */
 
-function ClassSelect({ classes, value, onChange }: { classes: ClassRef[]; value: string; onChange: (id: string) => void }) {
+export function ClassSelect({ classes, value, onChange }: { classes: ClassRef[]; value: string; onChange: (id: string) => void }) {
   return (
     <Field label="Class" hint={classes.length ? undefined : 'Your classes appear once the administrator schedules a subject for you.'}>
       <select className="select" value={value} onChange={(e) => onChange(e.target.value)}>
@@ -155,337 +153,7 @@ export function InstructorQuizzes() {
   );
 }
 
-/* ---------- Quiz / exam editor ---------- */
-
-type EditQ = { type: QuestionType; prompt: string; points: number; choices: string[]; correct_index: number; truth: boolean; correction: string; accepted: string; items: string[]; guide: string };
-const blankQ = (type: QuestionType = 'multiple_choice'): EditQ => ({ type, prompt: '', points: 1, choices: ['', '', '', ''], correct_index: 0, truth: true, correction: '', accepted: '', items: ['', '', ''], guide: '' });
-
-function fromKeyed(q: KeyedQuestion): EditQ {
-  const a = q.answer ?? {};
-  return {
-    ...blankQ(q.type),
-    prompt: q.prompt,
-    points: q.points || 1,
-    choices: q.type === 'multiple_choice' ? q.choices : ['', '', '', ''],
-    correct_index: q.correct_index ?? 0,
-    truth: a.value ?? true,
-    correction: q.type === 'modified_true_false' ? (a.accepted ?? []).join(' / ') : '',
-    accepted: q.type === 'identification' ? (a.accepted ?? []).join(' / ') : '',
-    items: q.type === 'enumeration' ? (a.items ?? []).map((alts) => alts.join(' / ')) : ['', '', ''],
-    guide: a.guide ?? '',
-  };
-}
-
-/** Editor state → payload for save_quiz, or an error message. */
-function toDraft(q: EditQ, n: number): QuestionDraft | string {
-  if (!q.prompt.trim()) return `Question ${n}: write the question.`;
-  const base = { type: q.type, prompt: q.prompt.trim(), choices: [] as string[], points: Math.max(1, Math.min(100, q.points || 1)), correct_index: 0, answer: {} };
-  switch (q.type) {
-    case 'multiple_choice': {
-      const filled = q.choices.map((c) => c.trim());
-      const choices = filled.filter(Boolean);
-      if (choices.length < 2) return `Question ${n}: add at least two choices.`;
-      if (!filled[q.correct_index]) return `Question ${n}: mark which choice is correct.`;
-      return { ...base, choices, correct_index: filled.slice(0, q.correct_index).filter(Boolean).length };
-    }
-    case 'true_false':
-      return { ...base, answer: { value: q.truth } };
-    case 'modified_true_false':
-      if (!q.truth && !alternatives(q.correction).length) return `Question ${n}: give the word that makes the statement true.`;
-      return { ...base, answer: { value: q.truth, accepted: q.truth ? [] : alternatives(q.correction) } };
-    case 'identification':
-      if (!alternatives(q.accepted).length) return `Question ${n}: give the correct answer.`;
-      return { ...base, answer: { accepted: alternatives(q.accepted) } };
-    case 'enumeration': {
-      const items = q.items.map(alternatives).filter((x) => x.length);
-      if (!items.length) return `Question ${n}: list the expected items.`;
-      return { ...base, points: items.length, answer: { items } };
-    }
-    case 'essay':
-      return { ...base, answer: { guide: q.guide.trim() } };
-  }
-}
-
-export function InstructorQuizEditor() {
-  const { id } = useParams();
-  const navigate = useNavigate();
-  const isNew = !id || id === 'new';
-  const classes = useData(fetchMyClasses);
-  const existing = useData(() => (isNew ? Promise.resolve(null) : fetchQuizForEdit(id!)), [id]);
-  const [quizId] = useState(() => (isNew ? crypto.randomUUID() : id!));
-  const [meta, setMeta] = useState({ kind: 'quiz' as 'quiz' | 'exam', class_id: '', title: '', description: '', due: '', time_limit_minutes: 30, passing_score: 70 });
-  const [questions, setQuestions] = useState<EditQ[]>([blankQ()]);
-  const [loaded, setLoaded] = useState(isNew);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (isNew && classes.data?.length && !meta.class_id) setMeta((m) => ({ ...m, class_id: classes.data![0].id }));
-  }, [isNew, classes.data, meta.class_id]);
-  useEffect(() => {
-    const e = existing.data;
-    if (!e?.quiz || loaded) return;
-    setMeta({
-      kind: e.quiz.kind ?? 'quiz',
-      class_id: e.quiz.class_id,
-      title: e.quiz.title,
-      description: e.quiz.description,
-      due: toLocalInput(e.quiz.due_at),
-      time_limit_minutes: e.quiz.time_limit_minutes,
-      passing_score: e.quiz.passing_score,
-    });
-    setQuestions(e.questions.length ? e.questions.map(fromKeyed) : [blankQ()]);
-    setLoaded(true);
-  }, [existing.data, loaded]);
-
-  if (existing.error) return <ErrorNote message={existing.error} />;
-  if (!isNew && existing.data && !existing.data.quiz) return <Empty icon="clipboard" title="Quiz not found" body="It may have been deleted." />;
-  if (!loaded || !classes.data) return <Loading />;
-  const locked = !!existing.data?.answered;
-  const totalPoints = questions.reduce((n, q) => n + (q.type === 'enumeration' ? q.items.filter((x) => x.trim()).length : q.points || 1), 0);
-  const upd = (i: number, p: Partial<EditQ>) => setQuestions(questions.map((q, qi) => (qi === i ? { ...q, ...p } : q)));
-
-  const save = async (status: 'draft' | 'published') => {
-    if (!meta.class_id) return setErr('Choose a class (or create one).');
-    if (!meta.title.trim()) return setErr('Give the quiz a title.');
-    if (meta.time_limit_minutes < 1) return setErr('Time limit must be at least 1 minute.');
-    if (meta.passing_score < 0 || meta.passing_score > 100) return setErr('Passing score must be between 0 and 100%.');
-    const drafts: QuestionDraft[] = [];
-    if (!locked) {
-      if (!questions.length) return setErr('Add at least one question.');
-      for (const [i, q] of questions.entries()) {
-        const d = toDraft(q, i + 1);
-        if (typeof d === 'string') return setErr(d);
-        drafts.push(d);
-      }
-    }
-    setBusy(true);
-    setErr(null);
-    try {
-      await saveQuiz({
-        id: quizId,
-        class_id: meta.class_id,
-        kind: meta.kind,
-        title: meta.title.trim(),
-        description: meta.description.trim(),
-        due_at: meta.due ? new Date(meta.due).toISOString() : null,
-        time_limit_minutes: meta.time_limit_minutes,
-        passing_score: meta.passing_score,
-        status,
-        questions: drafts,
-      });
-      setDone(status);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const word = meta.kind === 'exam' ? 'exam' : 'quiz';
-  return (
-    <>
-      <PageHeader
-        title={isNew ? `Create ${word}` : `Edit ${word}`}
-        subtitle={`${questions.length} question${questions.length === 1 ? '' : 's'} · ${totalPoints} points`}
-        actions={
-          <>
-            <Link to="/quizzes" className="btn btn-secondary">
-              Cancel
-            </Link>
-            <button className="btn btn-secondary" onClick={() => void save('draft')} disabled={busy}>
-              Save as draft
-            </button>
-            <button className="btn btn-primary" onClick={() => void save('published')} disabled={busy}>
-              {busy ? 'Saving…' : 'Publish'}
-            </button>
-          </>
-        }
-      />
-      {err ? <ErrorNote message={err} /> : null}
-      {locked ? (
-        <div className="note gold">
-          <Icon name="info" />
-          <div>Students have already answered this {word}, so its questions are locked. You can still change the details below.</div>
-        </div>
-      ) : null}
-
-      <div className="card">
-        <CardHead title="Details" />
-        <div className="card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="form-grid">
-            <Field label="Type">
-              <div className="view-toggle">
-                {(['quiz', 'exam'] as const).map((k) => (
-                  <button key={k} type="button" className={meta.kind === k ? 'on' : ''} onClick={() => setMeta({ ...meta, kind: k })}>
-                    {k === 'quiz' ? 'Quiz' : 'Exam'}
-                  </button>
-                ))}
-              </div>
-            </Field>
-            <ClassSelect classes={classes.data} value={meta.class_id} onChange={(class_id) => setMeta({ ...meta, class_id })} />
-          </div>
-          <Field label="Title">
-            <input className="input" value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} placeholder="e.g. Midterm Exam – HTML & CSS" />
-          </Field>
-          <Field label="Instructions (optional)">
-            <textarea className="textarea" value={meta.description} onChange={(e) => setMeta({ ...meta, description: e.target.value })} />
-          </Field>
-          <div className="form-grid" style={{ gridTemplateColumns: '2fr 1fr 1fr' }}>
-            <Field label="Due date (optional)">
-              <input className="input" type="datetime-local" value={meta.due} onChange={(e) => setMeta({ ...meta, due: e.target.value })} />
-            </Field>
-            <Field label="Time limit (minutes)">
-              <input className="input" type="number" min={1} value={meta.time_limit_minutes} onChange={(e) => setMeta({ ...meta, time_limit_minutes: Number(e.target.value) })} />
-            </Field>
-            <Field label="Passing score (%)">
-              <input className="input" type="number" min={0} max={100} value={meta.passing_score} onChange={(e) => setMeta({ ...meta, passing_score: Number(e.target.value) })} />
-            </Field>
-          </div>
-        </div>
-      </div>
-
-      {!locked ? (
-        <>
-          {questions.map((q, i) => (
-            <div key={i} className="card">
-              <CardHead
-                title={`Question ${i + 1}`}
-                right={
-                  <div className="row">
-                    <select className="select" style={{ width: 'auto' }} value={q.type} onChange={(e) => upd(i, { ...blankQ(e.target.value as QuestionType), prompt: q.prompt, points: q.points })}>
-                      {QUESTION_TYPES.map((t) => (
-                        <option key={t.type} value={t.type}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </select>
-                    <button className="btn btn-ghost btn-sm" disabled={questions.length === 1} onClick={() => setQuestions(questions.filter((_, qi) => qi !== i))} aria-label={`Remove question ${i + 1}`}>
-                      <Icon name="trash" size={14} />
-                    </button>
-                  </div>
-                }
-              />
-              <div className="card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div className="form-grid" style={{ gridTemplateColumns: q.type === 'enumeration' ? '1fr' : '1fr 110px' }}>
-                  <Field label={q.type.includes('true_false') ? 'Statement' : 'Question'}>
-                    <textarea className="textarea" style={{ minHeight: 60 }} value={q.prompt} onChange={(e) => upd(i, { prompt: e.target.value })} />
-                  </Field>
-                  {q.type !== 'enumeration' ? (
-                    <Field label="Points">
-                      <input className="input" type="number" min={1} max={100} value={q.points} onChange={(e) => upd(i, { points: Number(e.target.value) })} />
-                    </Field>
-                  ) : null}
-                </div>
-                <QuestionAnswer q={q} idx={i} onChange={(p) => upd(i, p)} />
-              </div>
-            </div>
-          ))}
-          <div className="row row-wrap">
-            {QUESTION_TYPES.map((t) => (
-              <button key={t.type} className="btn btn-secondary btn-sm" onClick={() => setQuestions([...questions, blankQ(t.type)])}>
-                <Icon name="plus" size={13} /> {t.label}
-              </button>
-            ))}
-          </div>
-        </>
-      ) : null}
-
-      {done ? (
-        <Success
-          title={done === 'published' ? `${meta.kind === 'exam' ? 'Exam' : 'Quiz'} published` : 'Draft saved'}
-          body={done === 'published' ? 'Enrolled students can now answer it in the mobile app. Watch the scores under Results.' : 'Students can’t see it until you publish it.'}
-          onDone={() => navigate('/quizzes')}
-        />
-      ) : null}
-    </>
-  );
-}
-
-function QuestionAnswer({ q, idx, onChange }: { q: EditQ; idx: number; onChange: (p: Partial<EditQ>) => void }) {
-  const TrueFalse = (
-    <Field label="Correct answer">
-      <div className="view-toggle">
-        {[true, false].map((v) => (
-          <button key={String(v)} type="button" className={q.truth === v ? 'on' : ''} onClick={() => onChange({ truth: v })}>
-            {v ? 'True' : 'False'}
-          </button>
-        ))}
-      </div>
-    </Field>
-  );
-  switch (q.type) {
-    case 'multiple_choice':
-      return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <small style={{ color: 'var(--text-soft)' }}>Choices — select the correct one</small>
-          {q.choices.map((c, ci) => (
-            <div key={ci} className="row">
-              <input type="radio" name={`correct-${idx}`} checked={q.correct_index === ci} onChange={() => onChange({ correct_index: ci })} aria-label={`Choice ${ci + 1} is correct`} />
-              <input className="input" value={c} placeholder={`Choice ${String.fromCharCode(65 + ci)}`} onChange={(e) => onChange({ choices: q.choices.map((x, xi) => (xi === ci ? e.target.value : x)) })} />
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                disabled={q.choices.length <= 2}
-                onClick={() => onChange({ choices: q.choices.filter((_, xi) => xi !== ci), correct_index: q.correct_index >= ci && q.correct_index > 0 ? q.correct_index - 1 : q.correct_index })}
-                aria-label="Remove choice">
-                <Icon name="x" size={14} />
-              </button>
-            </div>
-          ))}
-          {q.choices.length < 8 ? (
-            <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => onChange({ choices: [...q.choices, ''] })}>
-              <Icon name="plus" size={13} /> Add choice
-            </button>
-          ) : null}
-        </div>
-      );
-    case 'true_false':
-      return TrueFalse;
-    case 'modified_true_false':
-      return (
-        <div className="form-grid">
-          {TrueFalse}
-          {!q.truth ? (
-            <Field label="Word that makes it true" hint="Students who answer False must write this. Separate other accepted words with /.">
-              <input className="input" value={q.correction} onChange={(e) => onChange({ correction: e.target.value })} />
-            </Field>
-          ) : null}
-        </div>
-      );
-    case 'identification':
-      return (
-        <Field label="Correct answer" hint="Separate other accepted answers with /. Capital letters and extra spaces don’t matter.">
-          <input className="input" value={q.accepted} onChange={(e) => onChange({ accepted: e.target.value })} placeholder="e.g. HyperText Markup Language / HTML" />
-        </Field>
-      );
-    case 'enumeration':
-      return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <small style={{ color: 'var(--text-soft)' }}>Expected items — 1 point each. Separate other accepted spellings with /.</small>
-          {q.items.map((it, ii) => (
-            <div key={ii} className="row">
-              <span style={{ width: 22, color: 'var(--muted)' }}>{ii + 1}.</span>
-              <input className="input" value={it} onChange={(e) => onChange({ items: q.items.map((x, xi) => (xi === ii ? e.target.value : x)) })} />
-              <button type="button" className="btn btn-ghost btn-sm" disabled={q.items.length <= 1} onClick={() => onChange({ items: q.items.filter((_, xi) => xi !== ii) })} aria-label="Remove item">
-                <Icon name="x" size={14} />
-              </button>
-            </div>
-          ))}
-          <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => onChange({ items: [...q.items, ''] })}>
-            <Icon name="plus" size={13} /> Add item
-          </button>
-        </div>
-      );
-    case 'essay':
-      return (
-        <Field label="Grading guide (only you see this)" hint="You give the points for essays under Results.">
-          <textarea className="textarea" style={{ minHeight: 60 }} value={q.guide} onChange={(e) => onChange({ guide: e.target.value })} />
-        </Field>
-      );
-  }
-}
+/* The quiz / exam editor lives in QuizEditor.tsx. */
 
 /* ---------- Assignments & announcements ---------- */
 
@@ -499,16 +167,31 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [del, setDel] = useState<{ id: string; title: string; attachments?: Attachment[] } | null>(null);
   const [chatId, setChatId] = useState<string | null>(null);
+  const [subsFor, setSubsFor] = useState<{ id: string; class_id: string; title: string; due_at: string | null } | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [fileKey, setFileKey] = useState(0);
 
+  // Opened from a message notification: ?class=…&announcement=… picks that class and opens its messages.
+  const [search] = useSearchParams();
+  const linkClass = isTask ? null : search.get('class');
+  const linkAnnouncement = isTask ? null : search.get('announcement');
+  const linkActivity = isTask ? search.get('activity') : null;
+
+  const usedLink = useRef<string | null>(null);
+
   useEffect(() => {
-    if (classes.data?.length && !v.class_id) setV((x) => ({ ...x, class_id: classes.data![0].id }));
-  }, [classes.data, v.class_id]);
+    if (!classes.data?.length) return;
+    const linkKey = `${linkClass}|${linkAnnouncement}`;
+    if (linkClass && usedLink.current !== linkKey && classes.data.some((c) => c.id === linkClass)) {
+      usedLink.current = linkKey; // only once per link, so picking another class afterwards sticks
+      setV((x) => ({ ...x, class_id: linkClass }));
+    } else if (!v.class_id) setV((x) => ({ ...x, class_id: classes.data![0].id }));
+  }, [classes.data, v.class_id, linkClass, linkAnnouncement]);
 
   const submit = async () => {
     if (!v.class_id) return setMsg({ text: 'Choose a class (or create one).', ok: false });
     if (!v.title.trim()) return setMsg({ text: 'Enter a title.', ok: false });
+    if (isTask && !v.due) return setMsg({ text: 'Set the deadline of the activity.', ok: false });
     if (!isTask && !v.body.trim()) return setMsg({ text: 'Write the announcement.', ok: false });
     setBusy(true);
     setMsg(null);
@@ -523,7 +206,7 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
       else await postAnnouncement({ class_id: v.class_id, title: v.title, message: v.body });
       setV({ ...v, title: '', body: '', due: '' });
       setChatId(null);
-      setMsg({ text: `${isTask ? 'Assignment' : 'Announcement'} posted. Enrolled students see it in the mobile app.`, ok: true });
+      setMsg({ text: `${isTask ? 'Activity' : 'Announcement'} posted. Enrolled students see it in the mobile app.`, ok: true });
       await posts.refresh();
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : String(e), ok: false });
@@ -537,25 +220,31 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
     : (posts.data?.announcements ?? []).filter((announcement) => announcement.class_id === v.class_id);
   const clsOf = (id: string) => classes.data?.find((c) => c.id === id);
   const recentAnnouncement = !isTask ? posts.data?.announcements.find((a) => a.class_id === v.class_id) : undefined;
+  const linked = linkAnnouncement ? list.find((p) => p.id === linkAnnouncement) : undefined;
 
   useEffect(() => {
     if (isTask) {
-      setChatId(null);
+      // Opened from a question notification: /assignments?activity=<id> shows its questions.
+      setChatId(linkActivity);
       return;
     }
-    setChatId(recentAnnouncement?.id ?? null);
-  }, [isTask, recentAnnouncement?.id]);
+    setChatId(linked?.id ?? recentAnnouncement?.id ?? null);
+  }, [isTask, linked?.id, recentAnnouncement?.id, linkActivity]);
+
+  useEffect(() => {
+    if (linked) document.getElementById(`post-${linked.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [linked?.id]);
 
   return (
     <>
       <PageHeader
-        title={isTask ? 'Assignments' : 'Announcements'}
-        subtitle={isTask ? 'Post tasks with a due date for a class.' : 'Send a message to everyone enrolled in a class.'}
+        title={isTask ? 'Activities' : 'Announcements'}
+        subtitle={isTask ? 'Post activities with a deadline. Students turn in their work in the mobile app.' : 'Send a message to everyone enrolled in a class.'}
       />
       {classes.error ? <ErrorNote message={classes.error} /> : null}
       <div className="grid grid-2-even" style={{ alignItems: 'start' }}>
         <div className="card">
-            <CardHead title={isTask ? 'Post an assignment' : 'Post an announcement'} />
+            <CardHead title={isTask ? 'Post an activity' : 'Post an announcement'} />
             {!classes.data ? (
               <Loading />
             ) : (
@@ -599,25 +288,25 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
                   </div>
                 ) : null}
                 {isTask ? (
-                  <Field label="Due date (optional)">
+                  <Field label="Deadline" required hint="Required. Work turned in after it is marked late.">
                     <input className="input" type="datetime-local" value={v.due} onChange={(e) => setV({ ...v, due: e.target.value })} />
                   </Field>
                 ) : null}
                 {msg ? msg.ok ? <div className="note"><Icon name="check" /><div>{msg.text}</div></div> : <ErrorNote message={msg.text} /> : null}
                 <button className="btn btn-primary" style={{ alignSelf: 'flex-start' }} onClick={() => void submit()} disabled={busy}>
-                  {busy ? 'Posting…' : isTask ? 'Post assignment' : 'Post announcement'}
+                  {busy ? 'Posting…' : isTask ? 'Post activity' : 'Post announcement'}
                 </button>
               </div>
             )}
         </div>
         <div className="card">
-          <CardHead title={isTask ? 'Posted assignments' : 'Posted announcements'} sub={`${list.length} total`} />
+          <CardHead title={isTask ? 'Posted activities' : 'Posted announcements'} sub={`${list.length} total`} />
           {!posts.data ? (
             <Loading />
           ) : list.length ? (
             <div className="list">
               {list.map((p) => (
-                <div key={p.id} className="post-entry">
+                <div key={p.id} id={`post-${p.id}`} className="post-entry">
                   <div className="list-item" style={{ alignItems: 'flex-start' }}>
                     <span className="ic">
                       <Icon name={isTask ? 'edit' : 'megaphone'} size={16} />
@@ -658,20 +347,30 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
                         onClick={() => setChatId((current) => current === p.id ? null : p.id)}>
                         {chatId === p.id ? 'Hide Messages' : 'Messages'}
                       </button>
-                    ) : null}
+                    ) : (
+                      <>
+                      <button className="btn btn-secondary btn-sm" type="button" aria-expanded={chatId === p.id} onClick={() => setChatId((current) => (current === p.id ? null : p.id))}>
+                        {chatId === p.id ? 'Hide chats' : 'Chats'}
+                      </button>
+                      <button className="btn btn-secondary btn-sm" type="button" onClick={() => setSubsFor({ id: p.id, class_id: p.class_id, title: p.title, due_at: 'due_at' in p ? p.due_at : null })}>
+                        <Icon name="upload" size={14} /> Submissions
+                      </button>
+                      </>
+                    )}
                     <button className="btn btn-ghost btn-sm" onClick={() => setDel({ id: p.id, title: p.title, attachments: 'attachments' in p ? p.attachments : [] })} aria-label={`Delete ${p.title}`}>
                       <Icon name="trash" size={14} />
                     </button>
                   </div>
-                  {!isTask && chatId === p.id ? <AnnouncementChat announcementId={p.id} /> : null}
+                  {chatId === p.id ? <AnnouncementChat announcementId={p.id} kind={isTask ? 'activity' : 'announcement'} /> : null}
                 </div>
               ))}
             </div>
           ) : (
-            <Empty icon={isTask ? 'edit' : 'megaphone'} title={isTask ? 'No assignments yet' : 'No announcements yet'} />
+            <Empty icon={isTask ? 'edit' : 'megaphone'} title={isTask ? 'No activities yet' : 'No announcements yet'} />
           )}
         </div>
       </div>
+      {subsFor ? <SubmissionsModal assignment={subsFor} onClose={() => setSubsFor(null)} /> : null}
       {del ? (
         <Confirm
           title={`Delete “${del.title}”?`}
@@ -783,6 +482,8 @@ export function InstructorQuizResults() {
   const q = quizzes.data?.find((x) => x.id === id);
   const roster = useData(() => (q ? fetchRoster(q.class_id) : Promise.resolve([])), [q?.class_id]);
   const [grading, setGrading] = useState<string | null>(null);
+  const [releasing, setReleasing] = useState(false);
+  const [releaseErr, setReleaseErr] = useState<string | null>(null);
 
   // Built before the early returns so the page hook below always runs.
   const attempts = q?.attempts ?? [];
@@ -805,9 +506,33 @@ export function InstructorQuizResults() {
 
   const exportCsv = () =>
     downloadCsv(`${q.title.replace(/[^\w-]+/g, '_')}_results.csv`, [
-      ['Student', 'Email', 'Status', 'Score', 'Total', 'Percent', 'Result', 'Submitted'],
-      ...rows.map((r) => [r.name, r.email, r.a ? (r.a.needs_grading ? 'Needs grading' : 'Submitted') : 'Not yet', r.a?.score ?? '', r.a?.total ?? '', r.a ? `${pct(r.a)}%` : '', r.a ? (pct(r.a) >= q.passing_score ? 'Passed' : 'Failed') : '', r.a ? fmtDateTime(r.a.submitted_at) : '']),
+      ['Student', 'Email', 'Status', 'Score', 'Total', 'Percent', 'Result', 'Attempts', 'Submitted'],
+      ...rows.map((r) => [
+        r.name,
+        r.email,
+        r.a ? (r.a.needs_grading ? 'Needs grading' : 'Submitted') : 'Not yet',
+        r.a?.score ?? '',
+        r.a?.total ?? '',
+        r.a ? `${pct(r.a)}%` : '',
+        r.a ? (pct(r.a) >= q.passing_score ? 'Passed' : 'Failed') : '',
+        r.a ? `${r.a.attempts_used ?? 1}/${q.max_attempts ?? 1}` : '',
+        r.a ? fmtDateTime(r.a.submitted_at) : '',
+      ]),
     ]);
+  const hidden = q.show_results === false;
+  const released = !!q.results_released_at;
+  const toggleRelease = async () => {
+    setReleasing(true);
+    setReleaseErr(null);
+    try {
+      await setResultsReleased(q.id, !released);
+      await quizzes.refresh();
+    } catch (e) {
+      setReleaseErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setReleasing(false);
+    }
+  };
 
   return (
     <>
@@ -822,14 +547,30 @@ export function InstructorQuizResults() {
             <button className="btn btn-secondary" onClick={exportCsv}>
               <Icon name="download" size={15} /> Export CSV
             </button>
+            {hidden ? (
+              <button className={`btn ${released ? 'btn-secondary' : 'btn-primary'}`} onClick={() => void toggleRelease()} disabled={releasing}>
+                <Icon name={released ? 'x' : 'checkCircle'} size={15} /> {releasing ? 'Saving…' : released ? 'Hide results again' : 'Release results'}
+              </button>
+            ) : null}
           </>
         }
       />
+      {releaseErr ? <ErrorNote message={releaseErr} /> : null}
+      {hidden ? (
+        <div className={`note${released ? '' : ' gold'}`}>
+          <Icon name="info" />
+          <div>
+            {released
+              ? `Results were released ${fmtDateTime(q.results_released_at)}. Students can see their scores.`
+              : `Students can’t see their scores yet. Press “Release results” when you’re done checking; each student who answered gets a notification.`}
+          </div>
+        </div>
+      ) : null}
       <div className="grid grid-4">
         <Tile label="Submitted" value={`${done.length}/${q.enrolled}`} sub={`${Math.max(0, q.enrolled - done.length)} not yet`} />
         <Tile label="Average score" value={avg == null ? '—' : `${avg}%`} />
         <Tile label="Passed" value={done.length ? `${passed}/${done.length}` : '—'} />
-        <Tile label="Needs grading" value={fmtNum(done.filter((a) => a.needs_grading).length)} sub="Essay answers" />
+        <Tile label="Needs grading" value={fmtNum(done.filter((a) => a.needs_grading).length)} sub="Essays & answers you check" />
       </div>
       <div className="card">
         {rows.length ? (
@@ -843,6 +584,7 @@ export function InstructorQuizResults() {
                     <th className="num">Score</th>
                     <th className="num">%</th>
                     <th>Result</th>
+                    {(q.max_attempts ?? 1) > 1 ? <th className="num">Attempts</th> : null}
                     <th>Submitted</th>
                     <th className="num" aria-label="Actions" />
                   </tr>
@@ -858,6 +600,7 @@ export function InstructorQuizResults() {
                       <td className="num">{r.a ? `${r.a.score}/${r.a.total}` : '—'}</td>
                       <td className="num">{r.a ? `${pct(r.a)}%` : '—'}</td>
                       <td>{r.a ? pct(r.a) >= q.passing_score ? <span className="badge green">Passed</span> : <span className="badge red">Failed</span> : '—'}</td>
+                      {(q.max_attempts ?? 1) > 1 ? <td className="num">{r.a ? `${r.a.attempts_used ?? 1}/${q.max_attempts}` : '—'}</td> : null}
                       <td style={{ whiteSpace: 'nowrap' }}>{r.a ? fmtDateTime(r.a.submitted_at) : '—'}</td>
                       <td className="num">
                         {r.a ? (
@@ -913,7 +656,11 @@ function keyText(q: KeyedQuestion): string {
     case 'modified_true_false':
       return a.value ? 'True' : `False → ${(a.accepted ?? []).join(' / ')}`;
     case 'identification':
-      return (a.accepted ?? []).join(' / ');
+    case 'short_answer': {
+      const accepted = (a.accepted ?? []).join(' / ');
+      if (a.check === 'manual') return accepted ? `Checked by you · expected: ${accepted}` : 'Checked by you';
+      return `${accepted} (${CHECK_METHODS.find((m) => m.value === (a.check ?? 'exact'))?.label ?? 'Exact match'})`;
+    }
     case 'enumeration':
       return (a.items ?? []).map((i) => i.join(' / ')).join(', ');
     case 'essay':
@@ -936,7 +683,10 @@ function GradeModal({ attemptId, onClose, onSaved }: { attemptId: string; onClos
     setFeedback(data.attempt.feedback ?? '');
   }, [data]);
 
-  const essays = data?.questions.filter((q) => q.type === 'essay') ?? [];
+  // A quiz may give each student a random set of questions: show the ones this student got.
+  const items = data?.attempt.item_scores ?? [];
+  const shown = data ? (items.length ? data.questions.filter((q) => items.some((x) => x.question_id === q.id)) : data.questions) : [];
+  const essays = shown.filter((q) => isManual(q.type, q.answer));
   const save = async () => {
     for (const q of essays) {
       const v = scores[q.id];
@@ -975,7 +725,16 @@ function GradeModal({ attemptId, onClose, onSaved }: { attemptId: string; onClos
         <Loading />
       ) : (
         <>
-          {data.questions.map((q) => {
+          {(data.attempt.attempts_used ?? 1) > 1 ? (
+            <div className="note">
+              <Icon name="info" />
+              <div>
+                Attempt {data.attempt.attempts_used} (the latest counts). Earlier:{' '}
+                {(data.attempt.history ?? []).map((h) => `#${h.attempt} ${h.score}/${h.total}`).join(' · ')}
+              </div>
+            </div>
+          ) : null}
+          {shown.map((q) => {
             const item = data.attempt.item_scores?.find((x) => x.question_id === q.id);
             const r = data.attempt.responses?.[q.position - 1] ?? (data.attempt.answers?.[q.position - 1] != null ? { choice: data.attempt.answers[q.position - 1] } : null);
             return (
@@ -984,7 +743,7 @@ function GradeModal({ attemptId, onClose, onSaved }: { attemptId: string; onClos
                   <span className="q-label">
                     QUESTION {q.position} · {typeLabel(q.type).toUpperCase()}
                   </span>
-                  {q.type === 'essay' ? (
+                  {isManual(q.type, q.answer) ? (
                     <span className="row" style={{ gap: 6 }}>
                       <input
                         className="input"

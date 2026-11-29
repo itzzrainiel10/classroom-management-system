@@ -5,6 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { Alert, AppState, Platform } from 'react-native';
 
 import { setCacheScope } from './offline';
+import { unregisterPush } from './push-token';
 import { supabase } from './supabase';
 
 export type Role = 'instructor' | 'student';
@@ -351,6 +352,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     async signOut() {
+      await unregisterPush();
       if (supabase) await supabase.auth.signOut();
       const uid = sessionRef.current?.user.id;
       if (uid) localStorage.removeItem(loginProviderKey(uid));

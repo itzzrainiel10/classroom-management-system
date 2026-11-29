@@ -23,11 +23,12 @@ import {
 import {
   InstructorAnnouncements,
   InstructorAssignments,
-  InstructorQuizEditor,
   InstructorQuizResults,
   InstructorQuizzes,
   InstructorResults,
 } from './pages/Teaching';
+import { InstructorQuizEditor } from './pages/QuizEditor';
+import Messages from './pages/Messages';
 import { AuthProvider, useAuth } from './services/auth';
 import { initPrefs } from './services/prefs';
 import './styles.css';
@@ -85,6 +86,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/results" element={<InstructorResults />} />
             <Route path="/results/:id" element={<InstructorQuizResults />} />
             <Route path="/notifications" element={<InstructorNotifications />} />
+            <Route path="/messages" element={<Messages />} />
             <Route path="/settings" element={<InstructorSettings />} />
           </Route>
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

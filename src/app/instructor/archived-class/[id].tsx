@@ -153,7 +153,7 @@ export default function ArchivedClass() {
       {tab === 'posts' ? (
         <>
           <Card style={{ gap: 8 }}>
-            <Block title={`Assignments (${d.assignments.length})`}>
+            <Block title={`Activities (${d.assignments.length})`}>
               {d.assignments.length ? (
                 d.assignments.map((x) => (
                   <View key={x.id} style={styles.line}>

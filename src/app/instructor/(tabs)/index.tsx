@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { HeroBackdrop, HeroLogoWatermark, HeroTopBar } from '@/components/hero';
 import { MenuRow } from '@/components/menu-row';
+import { fetchUnreadCount } from '@/lib/messages';
 import { TermBanner, termPhase, useTimetable, weeklyHours } from '@/components/official-schedule';
 import { RenewalCardView, useRenewalState } from '@/components/renewal-card';
 import { SemesterEndedCard, useSemesterEnded } from '@/components/semester';
@@ -72,7 +73,7 @@ export default function InstructorHome() {
           <View style={styles.stats}>
             <Stat n={classCount} label="Classes" />
             <View style={styles.divider} />
-            <Stat n={totals.assignments} label="Assignments" />
+            <Stat n={totals.assignments} label="Activities" />
             <View style={styles.divider} />
             <Stat n={totals.students} label="Students" />
           </View>
@@ -104,8 +105,9 @@ export default function InstructorHome() {
         <Label>Quick access</Label>
         <View style={{ gap: 10 }}>
           <MenuRow icon="create" title="Create Quiz / Exams" body="Build an assessment for your class." onPress={() => router.push('/instructor/quiz/new')} />
-          <MenuRow icon="document-attach" title="Post Assignments" body="Share the next learning activity." onPress={() => router.push('/instructor/assignment')} />
-          <MenuRow icon="megaphone" title="Announcements" body="Keep your class in the loop." onPress={() => router.push('/instructor/announcement')} />
+          <MenuRow icon="document-attach" title="Post Activities" body="Share the next learning activity, with a deadline." onPress={() => router.push('/instructor/assignment')} />
+          <MessagesRow />
+          <MenuRow icon="megaphone" title="Announcements" body="Post official announcements to your classes." onPress={() => router.push('/instructor/announcement')} />
           <MenuRow icon="archive" title="Previous Semesters" body="Classes, grades and attendance you handled before." onPress={() => router.push('/instructor/semesters')} />
           <MenuRow icon="calendar" title="Class Schedule" body="Plan your week of teaching." onPress={() => router.push('/instructor/schedule')} />
           <MenuRow icon="checkmark-done" title="Attendance" body="Mark students present or absent." onPress={() => router.push('/instructor/attendance')} />
@@ -136,3 +138,9 @@ const styles = themed(() => StyleSheet.create({
   statN: { fontSize: 24, fontWeight: '800', color: colors.primary, letterSpacing: -0.5 },
   statL: { fontSize: 12, color: colors.textSoft, fontWeight: '600' },
 }));
+
+/** Messages with the unread count (live). */
+function MessagesRow() {
+  const { data } = useRemote('unread-messages', fetchUnreadCount);
+  return <MenuRow icon="chatbubbles" title="Messages" body="Private messages from your students." onPress={() => router.push('/messages')} badge={data ? `${data > 99 ? '99+' : data} new` : undefined} />;
+}

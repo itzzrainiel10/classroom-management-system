@@ -8,18 +8,30 @@ import { supabase } from './supabase';
  */
 
 export type ClassRef = { id: string; code: string; title: string; section: string };
-export type QuestionType = 'multiple_choice' | 'true_false' | 'modified_true_false' | 'identification' | 'enumeration' | 'essay';
+export type QuestionType = 'multiple_choice' | 'true_false' | 'modified_true_false' | 'identification' | 'short_answer' | 'enumeration' | 'essay';
 export const QUESTION_TYPES: { type: QuestionType; label: string }[] = [
   { type: 'multiple_choice', label: 'Multiple choice' },
   { type: 'true_false', label: 'True or False' },
   { type: 'modified_true_false', label: 'Modified True or False' },
   { type: 'identification', label: 'Identification' },
+  { type: 'short_answer', label: 'Short answer' },
   { type: 'enumeration', label: 'Enumeration' },
   { type: 'essay', label: 'Essay' },
 ];
+/** How identification and short answers are checked (answer.check; see score_response). */
+export type CheckMethod = 'exact' | 'case_sensitive' | 'keywords' | 'manual';
+export const CHECK_METHODS: { value: CheckMethod; label: string; hint: string }[] = [
+  { value: 'exact', label: 'Exact match', hint: 'Must match one accepted answer. Capital letters, extra spaces and end punctuation don’t matter.' },
+  { value: 'case_sensitive', label: 'Exact match, capitals matter', hint: 'Must match one accepted answer exactly, including capital letters.' },
+  { value: 'keywords', label: 'Contains all keywords', hint: 'Correct when the answer contains every keyword listed (separate keywords with /).' },
+  { value: 'manual', label: 'I’ll check it myself', hint: 'You give the points under Results, like an essay.' },
+];
+/** Essays and manually checked answers wait for the instructor's points. */
+export const isManual = (type: QuestionType | undefined, answer: AnswerKey | undefined) =>
+  type === 'essay' || ((type === 'identification' || type === 'short_answer') && answer?.check === 'manual');
 export const typeLabel = (t?: string) => QUESTION_TYPES.find((x) => x.type === (t ?? 'multiple_choice'))?.label ?? 'Multiple choice';
 
-export type AnswerKey = { value?: boolean; accepted?: string[]; items?: string[][]; guide?: string };
+export type AnswerKey = { value?: boolean; accepted?: string[]; items?: string[][]; guide?: string; check?: CheckMethod };
 export type ItemScore = { question_id: string; points: number; max: number; pending: boolean };
 export type Attempt = {
   id: string;
@@ -36,6 +48,8 @@ export type Attempt = {
   total: number;
   started_at: string | null;
   submitted_at: string;
+  attempts_used?: number;
+  history?: { attempt: number; score: number; total: number; submitted_at: string }[];
 };
 export type Quiz = {
   id: string;
@@ -48,6 +62,15 @@ export type Quiz = {
   passing_score: number;
   status: 'draft' | 'published';
   created_at: string;
+  opens_at: string | null;
+  shuffle_questions: boolean;
+  shuffle_choices: boolean;
+  /** Questions each student gets at random (null = all). */
+  question_count: number | null;
+  max_attempts: number;
+  /** Score shown right after submitting; otherwise once results_released_at is set. */
+  show_results: boolean;
+  results_released_at: string | null;
 };
 export type QuizRow = Quiz & { class: ClassRef | null; questions: number; enrolled: number; attempts: Attempt[] };
 export type Question = { id: string; quiz_id: string; position: number; prompt: string; choices: string[]; type: QuestionType; points: number; item_count: number };
@@ -56,7 +79,18 @@ export type KeyedQuestion = Question & { correct_index: number | null; answer: A
 export type Attachment = { path: string; name: string; size: number; type: string };
 export type Assignment = { id: string; class_id: string; title: string; description: string; due_at: string | null; created_at: string; attachments?: Attachment[] };
 export type Announcement = { id: string; class_id: string; title: string; message: string; created_at: string };
-export type AnnouncementMessage = { id: string; announcement_id: string; author_id: string; author_name: string; message: string; created_at: string; heart_count?: number; hearted_by_me?: boolean };
+export type AnnouncementMessage = {
+  id: string;
+  announcement_id: string;
+  author_id: string;
+  author_name: string;
+  message: string;
+  created_at: string;
+  deleted_at?: string | null;
+  reactions?: { user_id: string; emoji: string }[];
+  heart_count?: number;
+  hearted_by_me?: boolean;
+};
 export type AnnouncementMentionOption = { user_id: string; full_name: string };
 export type Student = { id: string; class_id: string; email: string; full_name: string };
 
@@ -116,11 +150,73 @@ export async function fetchQuizForEdit(id: string) {
 }
 
 export type QuestionDraft = { type: QuestionType; prompt: string; choices: string[]; points: number; correct_index: number; answer: AnswerKey };
-export type QuizDraft = Omit<Quiz, 'created_at'> & { questions: QuestionDraft[] };
+export type QuizDraft = Omit<Quiz, 'created_at' | 'results_released_at'> & { questions: QuestionDraft[] };
 
 /** Creates or updates a quiz/exam with its questions and answer keys (server validates everything). */
 export async function saveQuiz(d: QuizDraft) {
   must(await supabase.rpc('save_quiz', { _payload: d }));
+}
+
+/** Shows (or hides again) the results of a quiz whose results are not shown right away. */
+export async function setResultsReleased(quizId: string, released: boolean) {
+  must(await supabase.rpc('set_quiz_results_released', { _quiz_id: quizId, _released: released }));
+}
+
+/* ---------- Importing questions (quiz-import function) ---------- */
+
+/** A question read from a file or pasted text, for the instructor to review. */
+export type ImportedQuestion = Omit<QuestionDraft, 'correct_index'> & { correct_index: number | null; source: string; warnings: string[] };
+export type ImportResult = { questions: ImportedQuestion[]; warnings: string[]; duplicates: string[]; sources: { name: string; questions: number }[] };
+
+export const IMPORT_TYPES = '.pdf,.docx,.xlsx,.csv';
+export const IMPORT_MAX_MB = 10;
+
+/** Checks the file before uploading; returns why it can't be used, or null. */
+export function importFileProblem(f: File): string | null {
+  const ext = (f.name.split('.').pop() ?? '').toLowerCase();
+  if (ext === 'doc' || ext === 'xls') return `“${f.name}” uses an old format. Open it and save it as .${ext}x first.`;
+  if (!['pdf', 'docx', 'xlsx', 'csv'].includes(ext)) return `“${f.name}” isn’t supported. Use a PDF, Word (.docx), Excel (.xlsx) or CSV file.`;
+  if (f.size > IMPORT_MAX_MB * 1048576) return `“${f.name}” is larger than ${IMPORT_MAX_MB} MB.`;
+  if (f.size === 0) return `“${f.name}” is empty.`;
+  return null;
+}
+
+/**
+ * Reads questions from pasted text and/or a file. The file goes to the private "quiz-imports" bucket
+ * (only its owner can read it) and the server function extracts the questions. Nothing is saved to
+ * the quiz: the result is shown for review first. `existing` prompts are skipped as duplicates.
+ */
+export async function importQuestions(input: { text?: string; file?: File | null; existing?: string[] }): Promise<ImportResult> {
+  let file: { path: string; name: string } | null = null;
+  if (input.file) {
+    const problem = importFileProblem(input.file);
+    if (problem) throw new Error(problem);
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) throw new Error('Your sign-in has expired. Sign in again.');
+    const ext = (input.file.name.split('.').pop() ?? '').toLowerCase();
+    const path = `${auth.user.id}/${crypto.randomUUID()}.${ext}`;
+    const type = ext === 'csv' ? 'text/csv' : input.file.type || undefined;
+    const up = await supabase.storage.from('quiz-imports').upload(path, input.file, { contentType: type, upsert: false });
+    if (up.error) throw new Error(`Could not upload “${input.file.name}”: ${up.error.message}`);
+    file = { path, name: input.file.name };
+  }
+  const { data, error } = await supabase.functions.invoke('quiz-import', { body: { text: input.text ?? '', file, existing: input.existing ?? [] } });
+  if (error) {
+    // The function answers with { error } for content it can't read: show that message.
+    let message = error.message;
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.json === 'function') {
+      try {
+        const body = (await ctx.json()) as { error?: string };
+        if (body?.error) message = body.error;
+      } catch {
+        /* keep the generic message */
+      }
+    }
+    if (/Failed to send a request|Function not found|404/i.test(message)) message = 'The question importer isn’t available yet (the quiz-import function has not been deployed).';
+    throw new Error(message);
+  }
+  return data as ImportResult;
 }
 
 export async function deleteQuiz(id: string) {
@@ -158,16 +254,16 @@ export async function fetchAnnouncementMessages(announcementId: string): Promise
   const [messageResult, authResult, reactionResult] = await Promise.all([
     supabase
       .from('announcement_messages')
-      .select('id, announcement_id, author_id, author_name, message, created_at')
+      .select('id, announcement_id, author_id, author_name, message, created_at, deleted_at')
       .eq('announcement_id', announcementId)
       .order('created_at', { ascending: false })
       .limit(100),
     supabase.auth.getUser(),
-    supabase.from('announcement_message_reactions').select('message_id, user_id').eq('announcement_id', announcementId),
+    supabase.from('announcement_message_reactions').select('message_id, user_id, emoji').eq('announcement_id', announcementId),
   ]);
   const rows = must(messageResult) as AnnouncementMessage[];
   if (authResult.error) throw new Error(authResult.error.message);
-  const reactions = must(reactionResult) as { message_id: string; user_id: string }[];
+  const reactions = must(reactionResult) as { message_id: string; user_id: string; emoji?: string }[];
   const currentUserId = authResult.data.user?.id;
   const counts = new Map<string, number>();
   const mine = new Set<string>();
@@ -179,7 +275,20 @@ export async function fetchAnnouncementMessages(announcementId: string): Promise
     ...row,
     heart_count: counts.get(row.id) ?? 0,
     hearted_by_me: mine.has(row.id),
+    reactions: reactions.filter((r) => r.message_id === row.id).map((r) => ({ user_id: r.user_id, emoji: r.emoji ?? '❤️' })),
   }));
+}
+
+export const REACTIONS = ['❤️', '😆', '😮', '😢', '😡', '👍'] as const;
+
+/** Messenger-style reaction on a class message (the same emoji again, or null, removes it). */
+export async function reactAnnouncementMessage(messageId: string, emoji: string | null) {
+  must(await supabase.rpc('react_announcement_message', { _message: messageId, _emoji: emoji }));
+}
+
+/** Deletes a class message for everyone (its author, or you as the class instructor). */
+export async function deleteAnnouncementMessage(messageId: string) {
+  must(await supabase.rpc('delete_announcement_message', { _message: messageId }));
 }
 
 export async function toggleAnnouncementMessageHeart(announcementId: string, messageId: string, heartedByMe: boolean) {
@@ -196,6 +305,47 @@ export async function toggleAnnouncementMessageHeart(announcementId: string, mes
     { announcement_id: announcementId, message_id: messageId, user_id: data.user.id },
     { onConflict: 'message_id,user_id', ignoreDuplicates: true },
   ).select('message_id'));
+}
+
+/* ---------- Activity questions (same chat, on an activity) ---------- */
+
+export type ThreadKind = 'announcement' | 'activity';
+const THREADS = {
+  announcement: { table: 'announcement_messages', fk: 'announcement_id', reactions: 'announcement_message_reactions', react: 'react_announcement_message', remove: 'delete_announcement_message' },
+  activity: { table: 'assignment_messages', fk: 'assignment_id', reactions: 'assignment_message_reactions', react: 'react_assignment_message', remove: 'delete_assignment_message' },
+} as const;
+export const threadInfo = (kind: ThreadKind) => THREADS[kind];
+
+export async function fetchThreadMessages(kind: ThreadKind, id: string): Promise<AnnouncementMessage[]> {
+  if (kind === 'announcement') return fetchAnnouncementMessages(id);
+  const t = THREADS[kind];
+  const [rows, rx] = await Promise.all([
+    supabase.from(t.table).select(`id, ${t.fk}, author_id, author_name, message, created_at, deleted_at`).eq(t.fk, id).order('created_at', { ascending: false }).limit(100),
+    supabase.from(t.reactions).select('message_id, user_id, emoji').eq(t.fk, id),
+  ]);
+  const list = must(rows) as unknown as (AnnouncementMessage & { assignment_id: string })[];
+  const reactions = must(rx) as { message_id: string; user_id: string; emoji: string }[];
+  return list.reverse().map((row) => ({
+    ...row,
+    announcement_id: row.assignment_id,
+    reactions: reactions.filter((r) => r.message_id === row.id).map((r) => ({ user_id: r.user_id, emoji: r.emoji })),
+  }));
+}
+
+export async function sendThreadMessage(kind: ThreadKind, id: string, message: string, mentionedUserIds: string[] = []): Promise<AnnouncementMessage> {
+  if (kind === 'announcement') return sendAnnouncementMessage(id, message, mentionedUserIds);
+  const row = must(
+    await supabase.from('assignment_messages').insert({ assignment_id: id, message: message.trim() }).select('id, assignment_id, author_id, author_name, message, created_at').single(),
+  ) as unknown as AnnouncementMessage & { assignment_id: string };
+  return { ...row, announcement_id: row.assignment_id };
+}
+
+export async function reactThreadMessage(kind: ThreadKind, messageId: string, emoji: string | null) {
+  must(await supabase.rpc(THREADS[kind].react, { _message: messageId, _emoji: emoji }));
+}
+
+export async function deleteThreadMessage(kind: ThreadKind, messageId: string) {
+  must(await supabase.rpc(THREADS[kind].remove, { _message: messageId }));
 }
 
 export async function fetchAnnouncementMentionOptions(announcementId: string): Promise<AnnouncementMentionOption[]> {

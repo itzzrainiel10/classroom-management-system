@@ -7,7 +7,7 @@ import { CardHead, Empty, ErrorNote, Field, PageHeader, Tile } from '../componen
 import { useAuth } from '../services/auth';
 import { DAYS } from '../services/common';
 import { fmtClock, fmtDate, fmtDateTime, fmtNum, fmtToday, greeting, minutesOf, semesterRange } from '../services/format';
-import { changeMyPassword, hours, markNotificationsRead, updateMyName, type MyClass } from '../services/instructor';
+import { changeMyPassword, hours, markNotificationsRead, noticeLink, updateMyName, type MyClass } from '../services/instructor';
 import { useData } from '../hooks/useData';
 import { fetchMyClassesWithCounts } from '../services/teaching';
 
@@ -527,18 +527,32 @@ export function InstructorNotifications() {
       <div className="card">
         {d.notifications.length ? (
           <div className="list">
-            {d.notifications.map((n) => (
-              <div key={n.id} className="list-item" style={n.read_at ? undefined : { background: 'var(--gold-soft)' }}>
-                <span className={`ic${n.read_at ? '' : ' gold'}`}>
-                  <Icon name={n.kind === 'application' ? 'shield' : 'calendar'} size={16} />
-                </span>
-                <div className="grow">
-                  <b>{n.title}</b>
-                  <small style={{ whiteSpace: 'normal' }}>{n.body}</small>
+            {d.notifications.map((n) => {
+              const to = noticeLink(n);
+              const isMessage = n.kind === 'announcement_message' || n.kind === 'announcement_mention' || n.kind === 'direct_message';
+              const inner = (
+                <>
+                  <span className={`ic${n.read_at ? '' : ' gold'}`}>
+                    <Icon name={n.kind === 'application' ? 'shield' : isMessage ? 'megaphone' : 'calendar'} size={16} />
+                  </span>
+                  <div className="grow">
+                    <b>{n.title}</b>
+                    <small style={{ whiteSpace: 'normal' }}>{n.body}</small>
+                  </div>
+                  <time>{fmtDateTime(n.created_at)}</time>
+                </>
+              );
+              const style = { ...(n.read_at ? {} : { background: 'var(--gold-soft)' }), ...(to ? { color: 'inherit', textDecoration: 'none' } : {}) };
+              return to ? (
+                <Link key={n.id} to={to} className="list-item notif-link" style={style}>
+                  {inner}
+                </Link>
+              ) : (
+                <div key={n.id} className="list-item" style={style}>
+                  {inner}
                 </div>
-                <time>{fmtDateTime(n.created_at)}</time>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <Empty icon="megaphone" title="No notifications" body="Approvals and schedule changes from administrators appear here." />

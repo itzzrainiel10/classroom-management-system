@@ -1,0 +1,226 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router, Stack } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+
+import { Avatar } from '@/components/avatar';
+import { Caption, Empty, Label, Loading, OfflineNote, Screen, Segmented } from '@/components/ui';
+import { colors, radius, themed } from '@/constants/theme';
+import { useRemote } from '@/hooks/use-remote';
+import { useAuth } from '@/lib/auth';
+import { deleteConversation, fetchConversations, roleLabel, searchMessages, setArchived, shortTime, type Conversation } from '@/lib/messages';
+
+/** Conversation list: search, inbox / archived, unread counts. Updates live. */
+export default function Conversations() {
+  const { userId, role } = useAuth();
+  const { data, loading, offline, savedAt, refresh } = useRemote('conversations', fetchConversations);
+  const [tab, setTab] = useState<'inbox' | 'archived'>('inbox');
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<Awaited<ReturnType<typeof searchMessages>>>([]);
+
+  // Message text search (server), after a short pause in typing.
+  useEffect(() => {
+    if (q.trim().length < 2) return setHits([]);
+    const t = setTimeout(() => {
+      searchMessages(q)
+        .then(setHits)
+        .catch(() => setHits([]));
+    }, 350);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  const term = q.trim().toLowerCase();
+  const list = (data ?? [])
+    .filter((c) => (tab === 'archived' ? c.archived : !c.archived))
+    .filter((c) => !term || `${c.other_name} ${c.class_label} ${c.classes.map((x) => x.code).join(' ')} ${c.last_message_preview}`.toLowerCase().includes(term));
+  const archivedCount = (data ?? []).filter((c) => c.archived).length;
+  const byId = new Map((data ?? []).map((c) => [c.id, c]));
+
+  return (
+    <Screen onRefresh={refresh}>
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable onPress={() => router.push('/messages/new')} hitSlop={10} accessibilityRole="button" accessibilityLabel="New message">
+              <Ionicons name="create-outline" size={24} color={colors.primary} />
+            </Pressable>
+          ),
+        }}
+      />
+      <OfflineNote show={offline} savedAt={savedAt} />
+      <View style={styles.search}>
+        <Ionicons name="search" size={18} color={colors.muted} />
+        <TextInput value={q} onChangeText={setQ} placeholder="Search people, subjects or messages" placeholderTextColor={colors.muted} style={styles.searchInput} autoCorrect={false} />
+        {q ? (
+          <Pressable onPress={() => setQ('')} hitSlop={8} accessibilityLabel="Clear search">
+            <Ionicons name="close-circle" size={18} color={colors.muted} />
+          </Pressable>
+        ) : null}
+      </View>
+      {archivedCount || tab === 'archived' ? (
+        <Segmented
+          options={[
+            { label: 'Inbox', value: 'inbox' as const },
+            { label: `Archived (${archivedCount})`, value: 'archived' as const },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+      ) : null}
+
+      {loading && !data ? <Loading /> : null}
+      {data && !list.length && !hits.length ? (
+        term ? (
+          <Empty icon="search-outline" title="No match" body="Try another name, subject or word." />
+        ) : tab === 'archived' ? (
+          <Empty icon="archive-outline" title="No archived conversations" body="Archived conversations come back when a new message arrives." />
+        ) : (
+          <Empty
+            icon="chatbubbles-outline"
+            title="No messages yet"
+            body={role === 'student' ? 'Message your instructors or classmates privately.' : 'Message a student in your classes privately.'}
+          />
+        )
+      ) : null}
+
+      {list.map((c) => (
+        <Row key={c.id} c={c} me={userId} onChanged={refresh} />
+      ))}
+
+      {hits.length ? (
+        <>
+          <Label>Messages containing “{q.trim()}”</Label>
+          {hits.map((h) => {
+            const c = byId.get(h.conversation_id);
+            return (
+              <Pressable key={h.message_id} onPress={() => router.push(`/messages/${h.conversation_id}`)} style={({ pressed }) => [styles.hit, pressed && { opacity: 0.7 }]}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {c?.other_name ?? 'Conversation'}
+                </Text>
+                <Caption numberOfLines={2}>
+                  {h.sender_id === userId ? 'You: ' : ''}
+                  {h.body}
+                </Caption>
+                <Caption>{shortTime(h.created_at)}</Caption>
+              </Pressable>
+            );
+          })}
+        </>
+      ) : null}
+
+      <Pressable onPress={() => router.push('/messages/new')} style={({ pressed }) => [styles.newBtn, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+        <Ionicons name="add" size={20} color={colors.onPrimary} />
+        <Text style={styles.newText}>New message</Text>
+      </Pressable>
+    </Screen>
+  );
+}
+
+/** Swipe left for Archive / Delete. */
+function Row({ c, me, onChanged }: { c: Conversation; me: string | null; onChanged: () => void }) {
+  const swipe = useRef<SwipeableMethods>(null);
+  const remove = () =>
+    Alert.alert(`Delete the conversation with ${c.other_name}?`, 'It is removed for you only. They keep their copy, and new messages will appear here again.', [
+      { text: 'Cancel', style: 'cancel', onPress: () => swipe.current?.close() },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await deleteConversation(c.id);
+            onChanged();
+          } catch (e) {
+            swipe.current?.close();
+            Alert.alert('Could not delete', e instanceof Error ? e.message : 'Check your connection and try again.');
+          }
+        },
+      },
+    ]);
+  const archive = async () => {
+    swipe.current?.close();
+    try {
+      await setArchived(c.id, !c.archived);
+      onChanged();
+    } catch (e) {
+      Alert.alert('Could not change it', e instanceof Error ? e.message : 'Try again.');
+    }
+  };
+  return (
+    <Swipeable
+      ref={swipe}
+      friction={2}
+      rightThreshold={40}
+      overshootRight={false}
+      renderRightActions={() => (
+        <View style={styles.actions}>
+          <Pressable onPress={archive} style={[styles.action, { backgroundColor: colors.slate }]} accessibilityRole="button" accessibilityLabel={c.archived ? 'Unarchive' : 'Archive'}>
+            <Ionicons name={c.archived ? 'arrow-undo-outline' : 'archive-outline'} size={20} color="#fff" />
+            <Text style={styles.actionText}>{c.archived ? 'Unarchive' : 'Archive'}</Text>
+          </Pressable>
+          <Pressable onPress={remove} style={[styles.action, { backgroundColor: colors.danger }]} accessibilityRole="button" accessibilityLabel="Delete conversation">
+            <Ionicons name="trash-outline" size={20} color="#fff" />
+            <Text style={styles.actionText}>Delete</Text>
+          </Pressable>
+        </View>
+      )}>
+      <RowBody c={c} me={me} />
+    </Swipeable>
+  );
+}
+
+function RowBody({ c, me }: { c: Conversation; me: string | null }) {
+  const unread = c.unread > 0;
+  const subject = c.class_label || c.classes[0]?.code || '';
+  return (
+    <Pressable
+      onPress={() => router.push(`/messages/${c.id}`)}
+      accessibilityRole="button"
+      accessibilityLabel={`${c.other_name}${unread ? `, ${c.unread} unread` : ''}`}
+      style={({ pressed }) => [styles.row, unread && styles.rowUnread, pressed && { opacity: 0.8 }]}>
+      <Avatar name={c.other_name} />
+      <View style={{ flex: 1, gap: 1 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={[styles.name, unread && { fontWeight: '900' }]} numberOfLines={1}>
+            {c.other_name}
+          </Text>
+          <Text style={styles.time}>{shortTime(c.last_message_at ?? c.created_at)}</Text>
+        </View>
+        <Caption numberOfLines={1}>
+          {roleLabel(c)}
+          {subject ? ` · ${subject}` : ''}
+        </Caption>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={[styles.preview, unread && { color: colors.text, fontWeight: '700' }]} numberOfLines={1}>
+            {c.last_message_preview ? `${c.last_sender_id === me ? 'You: ' : ''}${c.last_message_preview}` : 'No messages yet'}
+          </Text>
+          {unread ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{c.unread > 99 ? '99+' : c.unread}</Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = themed(() =>
+  StyleSheet.create({
+    search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: 12 },
+    searchInput: { flex: 1, paddingVertical: 11, fontSize: 15.5, color: colors.text },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.lg, backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line },
+    rowUnread: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+    name: { flex: 1, fontSize: 15.5, fontWeight: '700', color: colors.text },
+    time: { fontSize: 12, color: colors.textSoft },
+    preview: { flex: 1, fontSize: 13.5, color: colors.textSoft },
+    badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+    badgeText: { color: colors.onPrimary, fontSize: 12, fontWeight: '800' },
+    hit: { padding: 12, borderRadius: radius.md, backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, gap: 2 },
+    newBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.primary, borderRadius: radius.pill, paddingVertical: 12, marginTop: 6 },
+    actions: { flexDirection: 'row', marginLeft: 8, gap: 6 },
+    action: { width: 82, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', gap: 4 },
+    actionText: { color: '#fff', fontWeight: '800', fontSize: 12.5 },
+    newText: { color: colors.onPrimary, fontWeight: '800', fontSize: 15 },
+  }),
+);

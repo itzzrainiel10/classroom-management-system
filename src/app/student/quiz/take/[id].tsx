@@ -1,21 +1,37 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { randomUUID } from 'expo-crypto';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Caption, Empty, Loading, ProgressBar, Row, Screen } from '@/components/ui';
 import { colors, radius, themed } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
-import { fetchQuizToTake, submitQuizNow, submitQuizOp, typeLabel, type Question, type Response } from '@/lib/data';
+import {
+  fetchQuizToTake,
+  saveQuizProgress,
+  startQuiz,
+  submitAttemptNow,
+  submitAttemptOp,
+  typeLabel,
+  type Question,
+  type Response,
+  type StartedQuiz,
+} from '@/lib/data';
 import { mmss } from '@/lib/format';
-import { cacheSet } from '@/lib/offline';
+import { cacheGet, cacheSet } from '@/lib/offline';
 import { useOutbox } from '@/lib/outbox';
 
-const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+/** Answers are sent to the server this long after the last change (and when the app goes to the background). */
+const SAVE_DELAY_MS = 1500;
 
 /** One response object per question; empty object = not answered. */
 type R = { choice?: number; value?: boolean; correction?: string; text?: string; items?: string[] };
+type Answers = Record<string, R>;
+/** The attempt as this phone knows it (server attempt, or one started offline). */
+type Session = StartedQuiz & { skewMs: number; local?: boolean };
 
 function isAnswered(q: Question, r: R | undefined) {
   if (!r) return false;
@@ -33,73 +49,181 @@ function isAnswered(q: Question, r: R | undefined) {
   }
 }
 
+/** Answer in the shape the server scores (see score_response). */
+function toResponse(q: Question, r: R | undefined): Response {
+  const a = r ?? {};
+  switch (q.type ?? 'multiple_choice') {
+    case 'multiple_choice':
+      return a.choice != null ? { choice: a.choice } : {};
+    case 'true_false':
+      return typeof a.value === 'boolean' ? { value: a.value } : {};
+    case 'modified_true_false':
+      return typeof a.value === 'boolean' ? { value: a.value, correction: (a.correction ?? '').trim() } : {};
+    case 'enumeration':
+      return { items: (a.items ?? []).map((x) => x.trim()).filter(Boolean) };
+    default:
+      return { text: (a.text ?? '').trim() };
+  }
+}
+
 const HINT: Record<string, string> = {
   multiple_choice: 'Select one answer.',
   true_false: 'Is the statement True or False?',
   modified_true_false: 'If False, write the word that makes the statement true.',
   identification: 'Type your answer.',
+  short_answer: 'Answer in a few words or a sentence.',
   enumeration: 'Fill in each blank. Order doesn’t matter.',
   essay: 'Write your answer. Your instructor grades this.',
 };
+
+const answersKey = (quizId: string, attemptKey: string) => `quiz-answers:${quizId}:${attemptKey}`;
+const localKey = (quizId: string) => `quiz-local-attempt:${quizId}`;
 
 export default function TakeQuiz() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data } = useRemote(`quiz-take:${id}`, () => fetchQuizToTake(id));
   const { save } = useOutbox();
-  const [startedAt] = useState(() => new Date().toISOString());
+  const [session, setSession] = useState<Session | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState<R[]>([]);
+  const [answers, setAnswers] = useState<Answers>({});
   const [left, setLeft] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showNav, setShowNav] = useState(false);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'phone'>('idle');
   const submitted = useRef(false);
+  const dirty = useRef(false);
+  const answersRef = useRef<Answers>({});
+  answersRef.current = answers;
 
   const quiz = data?.quiz;
-  const questions = data?.questions ?? [];
   const noun = quiz?.kind === 'exam' ? 'exam' : 'quiz';
 
+  // Start or resume the attempt: on the server when online, otherwise on this phone.
   useEffect(() => {
-    if (!quiz) return;
-    const end = new Date(startedAt).getTime() + quiz.time_limit_minutes * 60_000;
-    const tick = () => setLeft(Math.max(0, (end - Date.now()) / 1000));
+    if (!quiz || session || startError) return;
+    let alive = true;
+    (async () => {
+      try {
+        const started = await startQuiz(quiz.id);
+        let s: Session;
+        if (started) {
+          s = { ...started, choice_orders: started.choice_orders ?? {}, skewMs: new Date(started.server_now).getTime() - Date.now() };
+        } else {
+          const saved = await cacheGet<Session>(localKey(quiz.id));
+          if (saved?.value) s = saved.value;
+          else {
+            const now = Date.now();
+            const limitEnd = now + quiz.time_limit_minutes * 60_000;
+            const due = quiz.due_at ? new Date(quiz.due_at).getTime() : Infinity;
+            s = {
+              attempt_key: randomUUID(),
+              attempt_no: (data?.mine?.attempts_used ?? 0) + 1,
+              question_ids: (data?.questions ?? []).map((q) => q.id),
+              choice_orders: {},
+              responses: {},
+              started_at: new Date(now).toISOString(),
+              deadline_at: new Date(Math.min(limitEnd, due)).toISOString(),
+              server_now: new Date(now).toISOString(),
+              skewMs: 0,
+              local: true,
+            };
+            await cacheSet(localKey(quiz.id), s);
+          }
+        }
+        // Answers saved on this phone are at least as new as the server's copy.
+        let cached = (await cacheGet<Answers>(answersKey(quiz.id, s.attempt_key)))?.value ?? null;
+        if (started) {
+          // Began offline earlier, back online now: keep what was typed for the questions of this attempt.
+          const offlineRun = (await cacheGet<Session>(localKey(quiz.id)))?.value;
+          if (offlineRun) {
+            const typed = (await cacheGet<Answers>(answersKey(quiz.id, offlineRun.attempt_key)))?.value ?? {};
+            const keep = Object.fromEntries(Object.entries(typed).filter(([qid]) => s.question_ids.includes(qid)));
+            cached = { ...(s.responses as Answers), ...keep, ...(cached ?? {}) };
+            await cacheSet(localKey(quiz.id), null);
+            dirty.current = Object.keys(keep).length > 0;
+          }
+        }
+        if (!alive) return;
+        setAnswers(cached ?? (s.responses as Answers) ?? {});
+        setSession(s);
+      } catch (e) {
+        if (alive) setStartError(e instanceof Error ? e.message : 'Could not start.');
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [quiz, session, startError, data?.mine?.attempts_used, data?.questions]);
+
+  const questions = useMemo(() => {
+    const byId = new Map((data?.questions ?? []).map((q) => [q.id, q]));
+    return (session?.question_ids ?? []).map((qid) => byId.get(qid)).filter((q): q is Question => !!q);
+  }, [data?.questions, session?.question_ids]);
+
+  // Timer from the attempt's deadline (server clock), so leaving and coming back doesn't reset it.
+  useEffect(() => {
+    if (!session) return;
+    const end = new Date(session.deadline_at).getTime();
+    const tick = () => setLeft(Math.max(0, (end - (Date.now() + session.skewMs)) / 1000));
     tick();
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
-  }, [quiz, startedAt]);
+  }, [session]);
 
-  const set = (patch: R) =>
-    setAnswers((a) => {
-      const n = [...a];
-      n[index] = { ...(n[index] ?? {}), ...patch };
-      return n;
+  const payload = useCallback(
+    (a: Answers) => Object.fromEntries(questions.map((q) => [q.id, toResponse(q, a[q.id])])) as Record<string, Response>,
+    [questions],
+  );
+
+  /** Saves on the phone right away and on the server when online. */
+  const persist = useCallback(async () => {
+    if (!quiz || !session || submitted.current || !dirty.current) return;
+    dirty.current = false;
+    const a = answersRef.current;
+    await cacheSet(answersKey(quiz.id, session.attempt_key), a);
+    if (session.local) return setSaveState('phone');
+    setSaveState('saving');
+    try {
+      const ok = await saveQuizProgress(quiz.id, session.attempt_key, payload(a));
+      setSaveState(ok ? 'saved' : 'phone');
+    } catch {
+      setSaveState('phone');
+    }
+  }, [quiz, session, payload]);
+
+  useEffect(() => {
+    if (!dirty.current) return;
+    const t = setTimeout(() => void persist(), SAVE_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [answers, persist]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') void persist();
     });
+    return () => sub.remove();
+  }, [persist]);
+
+  const set = (qid: string, patch: R) => {
+    dirty.current = true;
+    setAnswers((a) => ({ ...a, [qid]: { ...(a[qid] ?? {}), ...patch } }));
+  };
 
   const submit = async () => {
-    if (!quiz || submitted.current) return;
+    if (!quiz || !session || submitted.current) return;
     submitted.current = true;
     setSubmitting(true);
-    // Responses in question order; {} = skipped.
-    const payload = questions.map((q, i) => {
-      const r = answers[i] ?? {};
-      switch (q.type ?? 'multiple_choice') {
-        case 'multiple_choice':
-          return r.choice != null ? { choice: r.choice } : {};
-        case 'true_false':
-          return typeof r.value === 'boolean' ? { value: r.value } : {};
-        case 'modified_true_false':
-          return typeof r.value === 'boolean' ? { value: r.value, correction: (r.correction ?? '').trim() } : {};
-        case 'enumeration':
-          return { items: (r.items ?? []).map((x) => x.trim()).filter(Boolean) };
-        default:
-          return { text: (r.text ?? '').trim() };
-      }
-    }) as Response[];
+    const body = payload(answersRef.current);
     try {
-      const attempt = await submitQuizNow(quiz.id, payload, startedAt);
-      if (!attempt) {
-        const o = submitQuizOp(quiz.id, payload, startedAt, quiz.title);
-        await cacheSet(`attempt-pending:${quiz.id}`, { answers: payload, startedAt, savedAt: new Date().toISOString() });
+      await cacheSet(answersKey(quiz.id, session.attempt_key), answersRef.current);
+      const res = await submitAttemptNow(quiz.id, session.attempt_key, body, session.started_at);
+      if (!res) {
+        const o = submitAttemptOp(quiz.id, session.attempt_key, body, session.started_at, quiz.title);
+        await cacheSet(`attempt-pending:${quiz.id}`, { answers: body, startedAt: session.started_at, savedAt: new Date().toISOString() });
         await save(o.op, o.label);
       }
+      await cacheSet(localKey(quiz.id), null);
       router.replace(`/student/quiz/result/${quiz.id}`);
     } catch (e) {
       submitted.current = false;
@@ -109,28 +233,41 @@ export default function TakeQuiz() {
   };
 
   useEffect(() => {
-    if (left === 0) submit();
+    if (left === 0) void submit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [left]);
 
-  if (!data) return <Loading />;
-  if (!quiz || !questions.length) return <Screen><Empty icon="alert-circle-outline" title="Not available" body="Open it again while online." /></Screen>;
-  if (data.attempt) {
-    router.replace(`/student/quiz/result/${quiz.id}`);
-    return null;
+  if (startError) {
+    return (
+      <Screen footer={<Button title="Back" variant="secondary" onPress={() => router.back()} />}>
+        <Empty icon="lock-closed-outline" title={`Can’t start this ${noun}`} body={startError} />
+      </Screen>
+    );
   }
+  if (!data || !session) return <Loading />;
+  if (!quiz || !questions.length) return <Screen><Empty icon="alert-circle-outline" title="Not available" body="Open it again while online." /></Screen>;
 
-  const q = questions[index];
+  const q = questions[Math.min(index, questions.length - 1)];
   if (!q) return null;
   const type = q.type ?? 'multiple_choice';
-  const r = answers[index] ?? {};
-  const isLast = index === questions.length - 1;
-  const answered = questions.filter((qq, i) => isAnswered(qq, answers[i])).length;
+  const r = answers[q.id] ?? {};
+  const isLast = index >= questions.length - 1;
+  const answered = questions.filter((qq) => isAnswered(qq, answers[qq.id])).length;
+  const order = session.choice_orders[q.id] ?? q.choices.map((_, i) => i);
+  const saveText = { idle: '', saving: 'Saving…', saved: 'All answers saved', phone: 'Saved on this phone' }[saveState];
 
   const exit = () =>
-    Alert.alert(`Leave the ${noun}?`, 'Your answers will not be saved and the timer keeps running.', [
+    Alert.alert(`Leave the ${noun}?`, 'Your answers are saved, but the timer keeps running. Come back before it runs out.', [
       { text: 'Stay', style: 'cancel' },
-      { text: 'Leave', style: 'destructive', onPress: () => router.back() },
+      {
+        text: 'Leave',
+        style: 'destructive',
+        onPress: async () => {
+          dirty.current = true;
+          await persist();
+          router.back();
+        },
+      },
     ]);
 
   const confirmSubmit = () => {
@@ -138,9 +275,13 @@ export default function TakeQuiz() {
     if (missing > 0)
       Alert.alert(`Submit ${noun}?`, `You left ${missing} question${missing === 1 ? '' : 's'} unanswered.`, [
         { text: 'Keep answering', style: 'cancel' },
-        { text: 'Submit', onPress: submit },
+        { text: 'Submit', onPress: () => void submit() },
       ]);
-    else submit();
+    else
+      Alert.alert(`Submit ${noun}?`, 'You can’t change your answers after submitting.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Submit', onPress: () => void submit() },
+      ]);
   };
 
   return (
@@ -149,21 +290,44 @@ export default function TakeQuiz() {
         <Pressable onPress={exit} hitSlop={10} accessibilityLabel={`Leave ${noun}`}>
           <Ionicons name="close" size={24} color={colors.text} />
         </Pressable>
-        <View style={{ flex: 1 }}>
+        <Pressable style={{ flex: 1 }} onPress={() => setShowNav((v) => !v)} accessibilityRole="button" accessibilityLabel="Show all questions">
           <Text style={styles.qTitle} numberOfLines={1}>
             {quiz.class?.code} · {quiz.title}
           </Text>
-          <Caption>
-            Question {index + 1} of {questions.length} · {Math.round(((index + 1) / questions.length) * 100)}% complete
-          </Caption>
-        </View>
-        <View style={[styles.timer, left != null && left < 60 && { backgroundColor: colors.dangerSoft }]}>
+          <Row style={{ gap: 4 }}>
+            <Caption>
+              Question {index + 1} of {questions.length} · {answered} answered
+            </Caption>
+            <Ionicons name={showNav ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textSoft} />
+          </Row>
+        </Pressable>
+        <View style={[styles.timer, left != null && left < 60 && { backgroundColor: colors.dangerSoft }]} accessibilityLabel={left == null ? 'Timer' : `${Math.ceil(left / 60)} minutes left`}>
           <Ionicons name="time-outline" size={16} color={left != null && left < 60 ? colors.danger : colors.primary} />
           <Text style={[styles.timerText, left != null && left < 60 && { color: colors.danger }]}>{left == null ? '--:--' : mmss(left)}</Text>
         </View>
       </View>
-      <View style={{ paddingHorizontal: 20 }}>
-        <ProgressBar value={(index + 1) / questions.length} />
+      <View style={{ paddingHorizontal: 20, gap: 6 }}>
+        <ProgressBar value={answered / questions.length} />
+        {showNav ? (
+          <View style={styles.nav}>
+            {questions.map((qq, i) => {
+              const done = isAnswered(qq, answers[qq.id]);
+              const here = i === index;
+              return (
+                <Pressable
+                  key={qq.id}
+                  onPress={() => {
+                    setIndex(i);
+                    setShowNav(false);
+                  }}
+                  accessibilityLabel={`Question ${i + 1}${done ? ', answered' : ''}`}
+                  style={[styles.navDot, done && styles.navDone, here && styles.navHere]}>
+                  <Text style={[styles.navText, (done || here) && { color: here ? colors.text : colors.onPrimary }]}>{i + 1}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
       </View>
       <Screen
         footer={
@@ -184,12 +348,14 @@ export default function TakeQuiz() {
 
         {type === 'multiple_choice' ? (
           <View style={{ gap: 10 }}>
-            {q.choices.map((c, ci) => {
+            {order.map((ci, shown) => {
+              const c = q.choices[ci];
+              if (c == null) return null;
               const picked = r.choice === ci;
               return (
-                <Pressable key={ci} accessibilityRole="radio" accessibilityState={{ selected: picked }} onPress={() => set({ choice: ci })} style={[styles.choice, picked && styles.choicePicked]}>
+                <Pressable key={ci} accessibilityRole="radio" accessibilityState={{ selected: picked }} onPress={() => set(q.id, { choice: ci })} style={[styles.choice, picked && styles.choicePicked]}>
                   <View style={[styles.letter, picked && styles.letterPicked]}>
-                    <Text style={[styles.letterText, picked && { color: colors.text }]}>{LETTERS[ci]}</Text>
+                    <Text style={[styles.letterText, picked && { color: colors.text }]}>{LETTERS[shown]}</Text>
                   </View>
                   <Text style={[styles.choiceText, picked && { color: colors.onPrimary }]}>{c}</Text>
                 </Pressable>
@@ -204,7 +370,7 @@ export default function TakeQuiz() {
               {[true, false].map((v) => {
                 const picked = r.value === v;
                 return (
-                  <Pressable key={String(v)} accessibilityRole="radio" accessibilityState={{ selected: picked }} onPress={() => set({ value: v })} style={[styles.tf, picked && styles.choicePicked]}>
+                  <Pressable key={String(v)} accessibilityRole="radio" accessibilityState={{ selected: picked }} onPress={() => set(q.id, { value: v })} style={[styles.tf, picked && styles.choicePicked]}>
                     <Ionicons name={v ? 'checkmark-circle' : 'close-circle'} size={22} color={picked ? colors.gold : colors.primary} />
                     <Text style={[styles.choiceText, { flex: 0 }, picked && { color: colors.onPrimary }]}>{v ? 'True' : 'False'}</Text>
                   </Pressable>
@@ -214,7 +380,7 @@ export default function TakeQuiz() {
             {type === 'modified_true_false' && r.value === false ? (
               <TextInput
                 value={r.correction ?? ''}
-                onChangeText={(t) => set({ correction: t })}
+                onChangeText={(t) => set(q.id, { correction: t })}
                 placeholder="Word that makes it true"
                 placeholderTextColor={colors.muted}
                 autoCapitalize="none"
@@ -225,7 +391,7 @@ export default function TakeQuiz() {
         ) : null}
 
         {type === 'identification' ? (
-          <TextInput value={r.text ?? ''} onChangeText={(t) => set({ text: t })} placeholder="Your answer" placeholderTextColor={colors.muted} autoCapitalize="none" style={styles.input} />
+          <TextInput value={r.text ?? ''} onChangeText={(t) => set(q.id, { text: t })} placeholder="Your answer" placeholderTextColor={colors.muted} autoCapitalize="none" style={styles.input} />
         ) : null}
 
         {type === 'enumeration' ? (
@@ -238,7 +404,7 @@ export default function TakeQuiz() {
                   onChangeText={(t) => {
                     const items = [...(r.items ?? [])];
                     items[ii] = t;
-                    set({ items });
+                    set(q.id, { items });
                   }}
                   placeholder={`Item ${ii + 1}`}
                   placeholderTextColor={colors.muted}
@@ -250,19 +416,19 @@ export default function TakeQuiz() {
           </View>
         ) : null}
 
-        {type === 'essay' ? (
+        {type === 'essay' || type === 'short_answer' ? (
           <TextInput
             value={r.text ?? ''}
-            onChangeText={(t) => set({ text: t })}
-            placeholder="Write your answer here…"
+            onChangeText={(t) => set(q.id, { text: t })}
+            placeholder={type === 'essay' ? 'Write your answer here…' : 'Your answer'}
             placeholderTextColor={colors.muted}
             multiline
-            style={[styles.input, { minHeight: 180, textAlignVertical: 'top' }]}
+            style={[styles.input, { minHeight: type === 'essay' ? 180 : 90, textAlignVertical: 'top' }]}
           />
         ) : null}
 
         <Caption style={{ textAlign: 'center' }}>
-          {answered} of {questions.length} answered
+          {answered} of {questions.length} answered{saveText ? ` · ${saveText}` : ''}
         </Caption>
       </Screen>
     </SafeAreaView>
@@ -285,4 +451,9 @@ const styles = themed(() => StyleSheet.create({
   tf: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16, borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.card },
   input: { backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.line, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16, color: colors.text },
   num: { width: 24, fontWeight: '800', color: colors.textSoft, fontSize: 15 },
+  nav: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 8 },
+  navDot: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },
+  navDone: { backgroundColor: colors.primary, borderColor: colors.primary },
+  navHere: { backgroundColor: colors.gold, borderColor: colors.gold },
+  navText: { fontWeight: '800', color: colors.text, fontSize: 13 },
 }));

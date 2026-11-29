@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Icon } from './icons';
+import { shortTime } from '../services/messages';
 
 import { fmtDateTime } from '../services/format';
 import {
   fetchAnnouncementMentionOptions,
-  fetchAnnouncementMessages,
-  sendAnnouncementMessage,
-  toggleAnnouncementMessageHeart,
+  fetchThreadMessages,
+  sendThreadMessage,
+  REACTIONS,
+  deleteThreadMessage,
+  reactThreadMessage,
+  threadInfo,
   type AnnouncementMentionOption,
   type AnnouncementMessage,
+  type ThreadKind,
 } from '../services/teaching';
 import { supabase } from '../services/supabase';
 
@@ -16,7 +22,9 @@ const hasMentionToken = (message: string, name: string) => {
   return new RegExp(`(?:^|\\s)@${escaped}(?=$|\\s|[,.;!?])`, 'i').test(message);
 };
 
-export function AnnouncementChat({ announcementId }: { announcementId: string }) {
+/** Class discussion under an announcement, or the questions on an activity (`kind="activity"`). */
+export function AnnouncementChat({ announcementId, kind = 'announcement' }: { announcementId: string; kind?: ThreadKind }) {
+  const t = threadInfo(kind);
   const [messages, setMessages] = useState<AnnouncementMessage[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [text, setText] = useState('');
@@ -49,33 +57,35 @@ export function AnnouncementChat({ announcementId }: { announcementId: string })
   const load = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true);
     try {
-      setMessages(await fetchAnnouncementMessages(announcementId));
+      setMessages(await fetchThreadMessages(kind, announcementId));
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load messages.');
     } finally {
       if (showLoading) setLoading(false);
     }
-  }, [announcementId]);
+  }, [announcementId, kind]);
 
   useEffect(() => {
     void load(true);
-    void fetchAnnouncementMentionOptions(announcementId).then(setMentionOptions).catch((e) => {
-      setError(e instanceof Error ? e.message : 'Could not load class members.');
-    });
+    if (kind === 'announcement') {
+      void fetchAnnouncementMentionOptions(announcementId).then(setMentionOptions).catch((e) => {
+        setError(e instanceof Error ? e.message : 'Could not load class members.');
+      });
+    }
     const channel = supabase
-      .channel(`instructor-announcement-chat-${announcementId}`)
+      .channel(`instructor-${kind}-chat-${announcementId}`)
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
-        table: 'announcement_messages',
-        filter: `announcement_id=eq.${announcementId}`,
+        table: t.table,
+        filter: `${t.fk}=eq.${announcementId}`,
       }, () => void load())
       .on('postgres_changes', {
         event: '*',
         schema: 'public',
-        table: 'announcement_message_reactions',
-        filter: `announcement_id=eq.${announcementId}`,
+        table: t.reactions,
+        filter: `${t.fk}=eq.${announcementId}`,
       }, () => void load())
       .subscribe((status) => {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
@@ -88,7 +98,7 @@ export function AnnouncementChat({ announcementId }: { announcementId: string })
       clearInterval(refresh);
       void supabase.removeChannel(channel);
     };
-  }, [announcementId, load]);
+  }, [announcementId, load, kind, t.table, t.fk, t.reactions]);
 
   useEffect(() => {
     const element = thread.current;
@@ -97,6 +107,11 @@ export function AnnouncementChat({ announcementId }: { announcementId: string })
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    await send();
+  };
+
+  /** Sends the message (Send button or Enter); it shows right away and reaches everyone live. */
+  const send = async () => {
     const message = text.trim();
     if (!message || sending) return;
     const mentionedUserIds = selectedMentions
@@ -105,7 +120,7 @@ export function AnnouncementChat({ announcementId }: { announcementId: string })
     setSending(true);
     setError(null);
     try {
-      const sent = await sendAnnouncementMessage(announcementId, message, mentionedUserIds);
+      const sent = await sendThreadMessage(kind, announcementId, message, mentionedUserIds);
       setMessages((current) => current.some((item) => item.id === sent.id) ? current : [...current, sent]);
       setText('');
       setSelectedMentions([]);
@@ -117,12 +132,26 @@ export function AnnouncementChat({ announcementId }: { announcementId: string })
     }
   };
 
-  const reactToMessage = async (item: AnnouncementMessage) => {
+  const [picker, setPicker] = useState<string | null>(null);
+  /** One reaction per person (like Messenger); the same emoji again removes it. */
+  const react = async (item: AnnouncementMessage, emoji: string) => {
+    setPicker(null);
+    const prev = item.reactions?.find((r) => r.user_id === currentUserId)?.emoji ?? null;
     try {
-      await toggleAnnouncementMessageHeart(announcementId, item.id, item.hearted_by_me ?? false);
+      await reactThreadMessage(kind, item.id, prev === emoji ? null : emoji);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not react to the message.');
+    }
+  };
+  const reactToMessage = (item: AnnouncementMessage) => react(item, '❤️');
+  const remove = async (item: AnnouncementMessage) => {
+    if (!window.confirm(item.author_id === currentUserId ? 'Delete your message for everyone?' : `Delete ${item.author_name}’s message for everyone in the class?`)) return;
+    try {
+      await deleteThreadMessage(kind, item.id);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete the message.');
     }
   };
 
@@ -141,7 +170,7 @@ export function AnnouncementChat({ announcementId }: { announcementId: string })
     setText(value);
     setSelectedMentions((current) => current.filter((mention) => hasMentionToken(value, mention.full_name)));
     const match = value.match(/(^|\s)@([^\s@]*)$/);
-    setMentionQuery(match ? match[2] : null);
+    setMentionQuery(kind === 'announcement' && match ? match[2] : null);
   };
 
   const selectMention = (mention: AnnouncementMentionOption) => {
@@ -164,19 +193,46 @@ export function AnnouncementChat({ announcementId }: { announcementId: string })
   return (
     <section className="announcement-chat" aria-label="Messages">
       <header className="announcement-chat-head">
-        <b>Messages</b>
-        <small>{messages.length} messages</small>
+        <b>{kind === 'activity' ? 'Chats about this activity' : 'Messages'}</b>
+        <small>{messages.filter((m) => !m.deleted_at).length} messages</small>
       </header>
-      <p className="announcement-chat-muted">Double-click or double-tap a message to react with a heart.</p>
+      <p className="announcement-chat-muted">Hover a message to react or delete it (you can delete any message in your class). Double-click to ❤️.</p>
       <div className="announcement-chat-thread" ref={thread} aria-live="polite">
         {loading && !messages.length ? <p className="announcement-chat-muted">Loading messages…</p> : null}
         {!loading && !messages.length && !error ? <p className="announcement-chat-muted">No messages yet.</p> : null}
         {messages.map((item) => {
           const mine = item.author_id === currentUserId;
+          if (item.deleted_at) {
+            return (
+              <div key={item.id} className={`dm-msg${mine ? ' mine' : ''}`}>
+                <div className="dm-bubble dm-deleted">{mine ? 'You deleted a message' : `${item.author_name}’s message was deleted`}</div>
+              </div>
+            );
+          }
+          const counts = (item.reactions ?? []).reduce<Record<string, number>>((acc, r) => ({ ...acc, [r.emoji]: (acc[r.emoji] ?? 0) + 1 }), {});
+          const total = (item.reactions ?? []).length;
           return (
+            <div key={item.id} className={`dm-msg${mine ? ' mine' : ''}`}>
+            {!mine ? <small className="ann-author">{item.author_name}</small> : null}
+            <div className="dm-line">
+            <div className="dm-tools">
+              <button type="button" className="dm-tool" onClick={() => setPicker(picker === item.id ? null : item.id)} aria-label="React" title="React">☺</button>
+              <button type="button" className="dm-tool" onClick={() => void remove(item)} aria-label="Delete for everyone" title="Delete for everyone">
+                <Icon name="trash" size={13} />
+              </button>
+              {picker === item.id ? (
+                <div className="dm-react-bar" role="menu">
+                  {REACTIONS.map((e) => (
+                    <button key={e} type="button" role="menuitem" className={item.reactions?.some((r) => r.user_id === currentUserId && r.emoji === e) ? 'on' : ''} onClick={() => void react(item, e)} aria-label={`React ${e}`}>
+                      {e}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
             <article
               key={item.id}
-              className={`announcement-chat-message${mine ? ' mine' : ''}`}
+              className="dm-bubble ann-bubble"
               role="button"
               tabIndex={0}
               aria-label={`${mine ? 'Your message' : `Message from ${item.author_name}`}. Double-click to react with a heart.`}
@@ -187,17 +243,17 @@ export function AnnouncementChat({ announcementId }: { announcementId: string })
                   void reactToMessage(item);
                 }
               }}>
-              <header>
-                <b>{mine ? 'You' : item.author_name}</b>
-                <time>{fmtDateTime(item.created_at)}</time>
-              </header>
-              <p>{item.message}</p>
-              {(item.heart_count ?? 0) > 0 || item.hearted_by_me ? (
-                <span className={`announcement-chat-reaction${item.hearted_by_me ? ' reacted' : ''}`}>
-                  <span aria-hidden="true">♥</span> {item.heart_count ?? 0}
-                </span>
-              ) : null}
+              <div className="dm-body">{item.message}</div>
+              <time title={fmtDateTime(item.created_at)}>{shortTime(item.created_at)}</time>
             </article>
+            </div>
+            {total ? (
+              <span className="dm-reactions" title={(item.reactions ?? []).map((r) => r.emoji).join(' ')}>
+                {Object.keys(counts).join('')}
+                {total > 1 ? ` ${total}` : ''}
+              </span>
+            ) : null}
+            </div>
           );
         })}
       </div>
@@ -218,7 +274,13 @@ export function AnnouncementChat({ announcementId }: { announcementId: string })
           className="textarea"
           value={text}
           onChange={(event) => updateText(event.target.value)}
-          placeholder="Write a message…"
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void send();
+            }
+          }}
+          placeholder={kind === 'activity' ? 'Write in the activity chat… (Enter to send)' : 'Write a message… (Enter to send, Shift+Enter for a new line)'}
           maxLength={2000}
           rows={2}
           aria-label="Write a message"

@@ -6,11 +6,12 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { NumberField } from '@/components/pickers';
 import { Body, Button, Caption, Card, Empty, Field, H1, Label, Loading, Pill, Row, Screen } from '@/components/ui';
 import { colors, radius, themed } from '@/constants/theme';
-import { fetchAttemptForGrading, gradeAttempt, typeLabel, type GradingQuestion, type ItemScore, type Response } from '@/lib/data';
+import { CHECK_METHODS, fetchAttemptForGrading, gradeAttempt, isManual, typeLabel, type GradingQuestion, type ItemScore, type Response } from '@/lib/data';
 import { fmtDateTime, pct } from '@/lib/format';
 
 type Loaded = NonNullable<Awaited<ReturnType<typeof fetchAttemptForGrading>>>;
-const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const manual = (q: GradingQuestion) => isManual(q.type, q.answer);
 
 /** What the student answered, as text. */
 function given(q: GradingQuestion, r: Response | undefined): string {
@@ -40,7 +41,10 @@ function expected(q: GradingQuestion): string {
     case 'modified_true_false':
       return a.value ? 'True' : `False → ${(a.accepted ?? []).join(' / ')}`;
     case 'identification':
-      return (a.accepted ?? []).join(' / ');
+    case 'short_answer': {
+      const how = CHECK_METHODS.find((m) => m.value === (a.check ?? 'exact'))?.label ?? 'Exact';
+      return a.check === 'manual' ? ((a.accepted ?? []).length ? `Checked by you · expected: ${(a.accepted ?? []).join(' / ')}` : 'Checked by you') : `${(a.accepted ?? []).join(' / ')} (${how})`;
+    }
     case 'enumeration':
       return (a.items ?? []).map((alts) => alts.join(' / ')).join(', ');
     default:
@@ -64,7 +68,7 @@ export default function GradeAttempt() {
           const init: Record<string, number> = {};
           for (const it of d.attempt.item_scores ?? []) {
             const q = d.questions.find((x) => x.id === it.question_id);
-            if (q?.type === 'essay') init[q.id] = it.points;
+            if (q && manual(q)) init[q.id] = it.points;
           }
           setEssay(init);
         }
@@ -75,10 +79,12 @@ export default function GradeAttempt() {
   if (data === undefined) return <Loading />;
   if (!data) return <Screen><Empty icon="cloud-offline-outline" title="Couldn’t load the answers" body="Grading needs an internet connection." /></Screen>;
 
-  const { attempt, quiz, questions } = data;
+  const { attempt, quiz } = data;
   const items = attempt.item_scores ?? [];
-  const essays = questions.filter((q) => q.type === 'essay');
-  const scoreOf = (it: ItemScore | undefined, q: GradingQuestion) => (q.type === 'essay' ? essay[q.id] ?? 0 : it?.points ?? 0);
+  // A quiz may give each student a random set of questions: show the ones this student got.
+  const questions = items.length ? data.questions.filter((q) => items.some((x) => x.question_id === q.id)) : data.questions;
+  const essays = questions.filter(manual);
+  const scoreOf = (it: ItemScore | undefined, q: GradingQuestion) => (manual(q) ? essay[q.id] ?? 0 : it?.points ?? 0);
   const total = items.reduce((n, it) => n + it.max, 0) || attempt.total;
   const score = questions.reduce((n, q) => n + scoreOf(items.find((x) => x.question_id === q.id), q), 0);
 
@@ -130,7 +136,7 @@ export default function GradeAttempt() {
               <Text style={styles.qLabel}>
                 {i + 1}. {typeLabel(q.type).toUpperCase()}
               </Text>
-              {q.type !== 'essay' ? (
+              {!manual(q) ? (
                 <Row style={{ gap: 4 }}>
                   <Ionicons name={full ? 'checkmark-circle' : pts > 0 ? 'remove-circle' : 'close-circle'} size={16} color={full ? colors.primary : pts > 0 ? colors.partial : colors.danger} />
                   <Text style={styles.pts}>
@@ -145,7 +151,7 @@ export default function GradeAttempt() {
               <Body>{given(q, r)}</Body>
             </View>
             <Caption>Answer key: {expected(q)}</Caption>
-            {q.type === 'essay' ? (
+            {manual(q) ? (
               <NumberField label={`Points (out of ${max})`} value={essay[q.id] ?? 0} onChange={(v) => setEssay((e) => ({ ...e, [q.id]: v }))} step={1} min={0} max={max} />
             ) : null}
           </Card>

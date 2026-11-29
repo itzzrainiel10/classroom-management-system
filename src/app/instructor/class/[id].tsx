@@ -10,6 +10,7 @@ import { useRemote } from '@/hooks/use-remote';
 import { useAuth } from '@/lib/auth';
 import { addStudentOp, deleteOp, fetchClassDetail, removeStudentOp, type Student } from '@/lib/data';
 import { dayName, fmtDate, fmtDateTime, fmtTime } from '@/lib/format';
+import { startConversationWithStudent } from '@/lib/messages';
 import { pendingDeletes, pendingRows } from '@/lib/offline';
 import { useOutbox } from '@/lib/outbox';
 
@@ -65,7 +66,7 @@ export default function ManageClass() {
     ]);
 
   const deleteClass = () =>
-    Alert.alert(`Delete ${cls.code} · ${cls.section}?`, 'This removes its students, quizzes, results, assignments and announcements.', [
+    Alert.alert(`Delete ${cls.code} · ${cls.section}?`, 'This removes its students, quizzes, results, activities and announcements.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -131,6 +132,21 @@ export default function ManageClass() {
                   right={
                     <Row style={{ gap: 10 }}>
                       <Pill label={s._pending ? 'Waiting' : 'Active'} tone={s._pending ? 'gold' : 'green'} />
+                      {!s._pending ? (
+                        <Pressable
+                          onPress={async () => {
+                            try {
+                              const conv = await startConversationWithStudent(cls.id, s.email);
+                              router.push(`/messages/${conv}`);
+                            } catch (e) {
+                              Alert.alert('Can’t message this student', e instanceof Error ? e.message : 'Check your connection and try again.');
+                            }
+                          }}
+                          hitSlop={8}
+                          accessibilityLabel={`Message ${s.full_name || s.email}`}>
+                          <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.primary} />
+                        </Pressable>
+                      ) : null}
                       <Pressable onPress={() => removeStudent(s)} hitSlop={8} accessibilityLabel="Remove student">
                         <Ionicons name="close-circle-outline" size={20} color={colors.muted} />
                       </Pressable>
@@ -147,7 +163,7 @@ export default function ManageClass() {
         <>
           <Row>
             <Button title="Quiz" icon="add" small style={{ flex: 1 }} onPress={() => router.push({ pathname: '/instructor/quiz/new', params: { classId: cls.id } })} />
-            <Button title="Assignment" icon="add" small variant="secondary" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/instructor/assignment', params: { classId: cls.id } })} />
+            <Button title="Activity" icon="add" small variant="secondary" style={{ flex: 1 }} onPress={() => router.push({ pathname: '/instructor/assignment', params: { classId: cls.id } })} />
           </Row>
           <Label>Quizzes</Label>
           {data.quizzes.length ? (
@@ -167,15 +183,27 @@ export default function ManageClass() {
           ) : (
             <Caption>No quizzes yet.</Caption>
           )}
-          <Label>Assignments</Label>
+          <Label>Activities</Label>
           {data.assignments.length ? (
             <ListCard>
               {data.assignments.map((a, i) => (
-                <ListItem key={a.id} icon="document-attach-outline" title={a.title} subtitle={`Due ${fmtDateTime(a.due_at)}${a.attachments?.length ? ` · ${a.attachments.length} file${a.attachments.length === 1 ? '' : 's'}` : ''}`} last={i === data.assignments.length - 1} />
+                <ListItem
+                  key={a.id}
+                  icon="document-attach-outline"
+                  title={a.title}
+                  subtitle={`Due ${fmtDateTime(a.due_at)}${a.attachments?.length ? ` · ${a.attachments.length} file${a.attachments.length === 1 ? '' : 's'}` : ''} · ${a.done ?? 0} of ${data.students.length} done · tap for submissions`}
+                  right={
+                    <Pressable onPress={() => router.push({ pathname: '/instructor/assignment', params: { id: a.id } })} hitSlop={10} accessibilityLabel={`Edit ${a.title}`}>
+                      <Ionicons name="create-outline" size={20} color={colors.primary} />
+                    </Pressable>
+                  }
+                  onPress={() => router.push({ pathname: '/instructor/submissions/[id]', params: { id: a.id } })}
+                  last={i === data.assignments.length - 1}
+                />
               ))}
             </ListCard>
           ) : (
-            <Caption>No assignments yet.</Caption>
+            <Caption>No activities yet.</Caption>
           )}
         </>
       ) : null}
@@ -185,7 +213,7 @@ export default function ManageClass() {
           <Label>Announcements · {cls.section}</Label>
           {data.announcements.length ? (
             data.announcements.map((a, index) => (
-              <AnnouncementCard key={a.id} a={a} fallbackName={fullName || 'You'} discussionInitiallyOpen={index === 0} />
+              <AnnouncementCard key={a.id} a={{ ...a, class: a.class ?? { code: cls.code, title: cls.title, section: cls.section } }} classLabel={[cls.code, cls.section].filter(Boolean).join(' · ')} fallbackName={fullName || 'You'} discussionInitiallyOpen={index === 0} />
             ))
           ) : (
             <Empty icon="megaphone-outline" title="No announcements yet" body="Announcements posted for this section will appear here." />

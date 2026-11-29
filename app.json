@@ -44,6 +44,12 @@
           "cameraPermission": "CvSU CMS uses the camera to scan paper answer sheets (OMR).",
           "recordAudioAndroid": false
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#075B39"
+        }
       ]
     ],
     "experiments": {

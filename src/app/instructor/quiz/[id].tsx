@@ -1,10 +1,11 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { Alert, Share, View } from 'react-native';
 
 import { Button, Caption, Card, Empty, H1, Label, ListCard, ListItem, Loading, OfflineNote, Pill, QuizStatusPill, ProgressBar, Row, Screen, Stat } from '@/components/ui';
 import { colors } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
-import { fetchQuizResults, saveQuizOp, deleteOp, fetchQuizForEdit } from '@/lib/data';
+import { fetchQuizResults, saveQuizOp, deleteOp, fetchQuizForEdit, setResultsReleased } from '@/lib/data';
 import { fmtDateTime, pct } from '@/lib/format';
 import { useOutbox } from '@/lib/outbox';
 
@@ -12,6 +13,7 @@ export default function QuizResults() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { save } = useOutbox();
   const { data, loading, offline, savedAt, refresh } = useRemote(`quiz-results:${id}`, () => fetchQuizResults(id));
+  const [releasing, setReleasing] = useState(false);
 
   if (loading && !data) return <Loading />;
   if (!data) {
@@ -37,9 +39,9 @@ export default function QuizResults() {
       `${quiz.title} — ${quiz.class?.code ?? ''} · ${quiz.class?.section ?? ''}`,
       `Submitted ${attempts.length} of ${roster.length} · Class average ${avg ?? 0}% · Passing ${quiz.passing_score}%`,
       '',
-      'Student,Email,Score,Total,Percent,Status',
-      ...attempts.map((a) => `"${a.student_name || a.student_email}",${a.student_email},${a.score},${a.total},${pct(a.score, a.total)}%,${pct(a.score, a.total) >= quiz.passing_score ? 'Passed' : 'Failed'}`),
-      ...pendingStudents.map((s) => `"${s.full_name || s.email}",${s.email},,,,Pending`),
+      'Student,Email,Score,Total,Percent,Status,Attempts',
+      ...attempts.map((a) => `"${a.student_name || a.student_email}",${a.student_email},${a.score},${a.total},${pct(a.score, a.total)}%,${a.needs_grading ? 'Needs grading' : pct(a.score, a.total) >= quiz.passing_score ? 'Passed' : 'Failed'},${a.attempts_used ?? 1}/${quiz.max_attempts ?? 1}`),
+      ...pendingStudents.map((s) => `"${s.full_name || s.email}",${s.email},,,,Pending,`),
     ];
     await Share.share({ title: `${quiz.title} report`, message: lines.join('\n') });
   };
@@ -68,6 +70,31 @@ export default function QuizResults() {
     }
   };
 
+  const hidden = quiz.show_results === false;
+  const released = !!quiz.results_released_at;
+  const toggleRelease = () =>
+    Alert.alert(
+      released ? 'Hide the results again?' : 'Release the results?',
+      released ? 'Students won’t see their scores until you release them again.' : 'Every student who answered can see their score, and gets a notification.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: released ? 'Hide' : 'Release',
+          onPress: async () => {
+            setReleasing(true);
+            try {
+              await setResultsReleased(quiz.id, !released);
+              refresh();
+            } catch (e) {
+              Alert.alert('Could not change it', e instanceof Error ? e.message : 'Check your connection and try again.');
+            } finally {
+              setReleasing(false);
+            }
+          },
+        },
+      ],
+    );
+
   const remove = () =>
     Alert.alert('Delete this quiz?', 'All student answers for it will be deleted too.', [
       { text: 'Cancel', style: 'cancel' },
@@ -89,11 +116,23 @@ export default function QuizResults() {
         </Row>
       </View>
 
+      {hidden ? (
+        <Card tone={released ? 'soft' : 'gold'} style={{ gap: 8 }}>
+          <Label style={{ color: colors.text }}>{released ? 'Results released' : 'Results hidden from students'}</Label>
+          <Caption style={{ color: colors.text }}>
+            {released
+              ? `Released ${fmtDateTime(quiz.results_released_at)}. Students can see their scores.`
+              : 'Students only see “submitted”. Release the results when you’re done checking; each student who answered gets a notification.'}
+          </Caption>
+          <Button title={released ? 'Hide results again' : 'Release results'} icon={released ? 'eye-off-outline' : 'megaphone-outline'} variant={released ? 'secondary' : 'primary'} small loading={releasing} onPress={toggleRelease} />
+        </Card>
+      ) : null}
+
       {attempts.some((a) => a.needs_grading) ? (
         <Card tone="gold" style={{ gap: 4 }}>
-          <Label style={{ color: colors.text }}>Essays to grade</Label>
+          <Label style={{ color: colors.text }}>Answers to check</Label>
           <Caption style={{ color: colors.text }}>
-            {attempts.filter((a) => a.needs_grading).length} submission(s) have essay answers waiting for your points. Tap a student marked “Needs grading”.
+            {attempts.filter((a) => a.needs_grading).length} submission(s) have essays or answers you check yourself waiting for your points. Tap a student marked “Needs grading”.
           </Caption>
         </Card>
       ) : null}
@@ -119,7 +158,10 @@ export default function QuizResults() {
       <Card tone="soft" style={{ gap: 4 }}>
         <Label>Assessment summary</Label>
         <Caption style={{ color: colors.text }}>
-          {quiz.questions} questions · {quiz.time_limit_minutes} minutes · Passing score {quiz.passing_score}% · {passed} passed
+          {quiz.questions} questions{quiz.question_count ? ` (${quiz.question_count} per student)` : ''} · {quiz.time_limit_minutes} minutes · Passing score {quiz.passing_score}% · {passed} passed
+          {(quiz.max_attempts ?? 1) > 1 ? ` · ${quiz.max_attempts} attempts allowed` : ''}
+          {quiz.shuffle_questions || quiz.shuffle_choices ? ' · shuffled' : ''}
+          {quiz.opens_at ? ` · opens ${fmtDateTime(quiz.opens_at)}` : ''}
         </Caption>
       </Card>
 
@@ -132,7 +174,7 @@ export default function QuizResults() {
               <ListItem
                 key={a.id}
                 title={a.student_name || a.student_email}
-                subtitle={`Submitted ${fmtDateTime(a.submitted_at)}${a.needs_grading ? ' · Needs grading' : a.graded_at ? ' · Graded' : ''}`}
+                subtitle={`Submitted ${fmtDateTime(a.submitted_at)}${(quiz.max_attempts ?? 1) > 1 ? ` · attempt ${a.attempts_used ?? 1} of ${quiz.max_attempts}` : ''}${a.needs_grading ? ' · Needs grading' : a.graded_at ? ' · Graded' : ''}`}
                 onPress={() => router.push({ pathname: '/instructor/grade/[id]', params: { id: a.id } })}
                 last={i === attempts.length - 1}
                 right={

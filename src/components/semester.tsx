@@ -214,7 +214,7 @@ export function StudentClassCard({ r }: { r: StudentClassRecord }) {
           </Block>
 
           {d.assignments.length ? (
-            <Block title="Assignments">
+            <Block title="Activities">
               {d.assignments.map((x) => (
                 <View key={x.id} style={styles.line}>
                   <Text style={[styles.lineTitle, { flex: 1 }]}>{x.title}</Text>

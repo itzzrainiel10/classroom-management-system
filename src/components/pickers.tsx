@@ -103,7 +103,47 @@ export function ClassPicker({ classes, value, onChange }: { classes: (ClassRef &
   );
 }
 
+/** Choose one or more classes / sections (e.g. to post the same announcement to all of them). */
+export function MultiClassPicker({ classes, value, onChange }: { classes: (ClassRef & { id: string })[]; value: string[]; onChange: (ids: string[]) => void }) {
+  const all = classes.length > 1 && value.length === classes.length;
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Label>Classes / Sections{value.length ? ` · ${value.length} selected` : ''}</Label>
+        {classes.length > 1 ? (
+          <Pressable onPress={() => onChange(all ? [] : classes.map((c) => c.id))} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.selectAll}>{all ? 'Clear all' : 'Select all'}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <View style={{ gap: 8 }}>
+        {classes.map((c) => {
+          const active = value.includes(c.id);
+          return (
+            <Pressable
+              key={c.id}
+              onPress={() => toggle(c.id)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: active }}
+              style={[styles.classOpt, active && styles.classOptActive]}>
+              <Ionicons name={active ? 'checkbox' : 'square-outline'} size={20} color={active ? colors.primary : colors.muted} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.classCode}>
+                  {c.code} · {c.section}
+                </Text>
+                <Text style={styles.classTitle}>{c.title}</Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 const styles = themed(() => StyleSheet.create({
+  selectAll: { color: colors.primary, fontSize: 13, fontWeight: '800' },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',

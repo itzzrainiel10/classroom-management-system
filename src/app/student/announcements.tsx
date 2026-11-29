@@ -1,10 +1,18 @@
+import { useLocalSearchParams } from 'expo-router';
+
 import { AnnouncementCard } from '@/components/announcement-card';
 import { Caption, Empty, Loading, OfflineNote, Screen } from '@/components/ui';
+import { useMarkSeen } from '@/hooks/use-seen';
 import { useStudentHome } from '@/hooks/use-student';
 
 export default function StudentAnnouncements() {
+  // Opened from a message notification: show that announcement first with its messages open.
+  const { announcementId } = useLocalSearchParams<{ announcementId?: string }>();
   const { data, loading, offline, savedAt, refresh } = useStudentHome();
-  const list = data?.feed.announcements ?? [];
+  const all = data?.feed.announcements ?? [];
+  const target = announcementId ? all.find((a) => a.id === announcementId) : undefined;
+  const list = target ? [target, ...all.filter((a) => a.id !== target.id)] : all;
+  useMarkSeen('announcements', data ? all.map((a) => a.id) : undefined);
   return (
     <Screen onRefresh={refresh}>
       <Caption>The latest from your instructor.</Caption>
@@ -16,6 +24,7 @@ export default function StudentAnnouncements() {
           key={a.id}
           a={a}
           classLabel={a.class ? [a.class.code, a.class.section].filter(Boolean).join(' · ') : undefined}
+          discussionInitiallyOpen={a.id === announcementId}
         />
       ))}
     </Screen>
