@@ -243,7 +243,6 @@ export default function ManageClass() {
             ) : (
               <Caption>No schedule yet.</Caption>
             )}
-            <Button title="Add schedule" icon="calendar" small variant="secondary" onPress={() => router.push({ pathname: '/instructor/schedule-new', params: { classId: cls.id } })} />
           </Card>
           {cls.subject_id ? (
             // Classes from the official schedule stay until the administrator removes the schedule,

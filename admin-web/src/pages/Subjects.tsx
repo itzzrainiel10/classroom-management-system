@@ -158,7 +158,14 @@ function SubjectForm({ value, onClose, onSaved }: { value: Partial<Subject>; onC
         <input className="input" value={v.name ?? ''} onChange={(e) => set('name', e.target.value)} placeholder="Web Development" />
       </Field>
       <Field label="Department">
-        <input className="input" value={v.department ?? ''} onChange={(e) => set('department', e.target.value)} placeholder="Department of Information Technology" />
+        <select className="select" value={v.department ?? ''} onChange={(e) => set('department', e.target.value)} aria-label="Department">
+          <option value="">Select a department</option>
+          {['DIT', ...(v.department && v.department !== 'DIT' ? [v.department] : [])].map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </select>
       </Field>
       {err ? <ErrorNote message={err} /> : null}
     </Modal>

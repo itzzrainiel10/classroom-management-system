@@ -1,9 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
 import { Alert, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader, Button, Caption, Card, Empty, H2, Label, Loading, OfflineNote, Pill, Row, Screen } from '@/components/ui';
+import { AppHeader, Caption, Card, Empty, H2, Label, Loading, OfflineNote, Pill, Row, Screen } from '@/components/ui';
 import { ScheduleTable, SemesterEnded, TermBanner, termPhase, useTimetable, WeekPlanner, weeklyHours } from '@/components/official-schedule';
 import { colors } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
@@ -57,7 +56,7 @@ export function ScheduleList({ items, onDelete }: { items: Schedule[]; onDelete?
 
 export default function InstructorSchedule() {
   const { save } = useOutbox();
-  const { data, loading, offline, savedAt, refresh: refreshOwn } = useRemote('schedules', fetchSchedules, mergeSchedules);
+  const { data, offline, savedAt, refresh: refreshOwn } = useRemote('schedules', fetchSchedules, mergeSchedules);
   const timetable = useTimetable();
   const official = timetable.data?.classes ?? [];
   const refresh = () => {
@@ -100,11 +99,13 @@ export default function InstructorSchedule() {
           )
         ) : null}
         
-        <Label>Extra class meetings (yours)</Label>
-        <Button title="Add an extra class meeting" icon="add" variant="secondary" onPress={() => router.push('/instructor/schedule-new')} />
-        {loading && !data ? <Loading /> : null}
-        {data && data.length === 0 ? <Caption>Optional: consultations, make-up classes or lab sessions for your own classes.</Caption> : null}
-        {data ? <ScheduleList items={data} onDelete={remove} /> : null}
+        {/* Extra meetings can no longer be added; ones made earlier still show and can be deleted. */}
+        {data?.length ? (
+          <>
+            <Label>Extra class meetings (yours)</Label>
+            <ScheduleList items={data} onDelete={remove} />
+          </>
+        ) : null}
       </Screen>
     </SafeAreaView>
   );
