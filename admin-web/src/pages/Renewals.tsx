@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { programCode } from '../services/program';
 import { Icon } from '../components/icons';
 import { Pager, usePaged } from '../components/pager';
 import { useWorkspace } from '../layouts/AdminLayout';
@@ -59,19 +60,19 @@ export default function Renewals({ embedded = false, initialKind = 'student' }: 
   /** Program / course: what the student wrote in their renewal, else the program of their section ("BSIT" = "bsit"). */
   const programOf = (x: Row) => {
     const sid = x.r?.assigned_section_id || x.r?.preferred_section_id || x.p.section_id;
-    return ((x.r?.program || w.sections.find((s) => s.id === sid)?.program || '').trim().toUpperCase() || '—');
+    return programCode(x.r?.program || w.sections.find((s) => s.id === sid)?.program) || '—';
   };
   const inTab = rowsOf(kind).filter((x) => statusOf(x) === filter);
   const programCounts = new Map<string, number>();
   if (kind === 'student') for (const x of inTab) programCounts.set(programOf(x), (programCounts.get(programOf(x)) ?? 0) + 1);
-  const programOptions = [...new Set([...w.sections.map((s) => (s.program ?? '').trim().toUpperCase()).filter(Boolean), ...[...programCounts.keys()].filter((p) => p !== '—')])].sort();
+  const programOptions = [...new Set([...w.sections.map((s) => programCode(s.program)).filter(Boolean), ...[...programCounts.keys()].filter((p) => p !== '—')])].sort();
   const inProgram = inTab.filter((x) => kind !== 'student' || !program || programOf(x) === program);
   const sectionCounts = new Map<string, number>();
   if (kind === 'student') for (const x of inProgram) sectionCounts.set(sectionOf(x), (sectionCounts.get(sectionOf(x)) ?? 0) + 1);
   // With a program chosen, only its sections are offered.
   const sectionOptions = [
     ...new Set([
-      ...w.sections.filter((s) => !program || (s.program ?? '').trim().toUpperCase() === program).map((s) => s.name),
+      ...w.sections.filter((s) => !program || programCode(s.program) === program).map((s) => s.name),
       ...[...sectionCounts.keys()].filter((s) => s !== '—'),
     ]),
   ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -103,7 +104,7 @@ export default function Renewals({ embedded = false, initialKind = 'student' }: 
       {sem ? (
         <>
           <div className="grid grid-4">
-            <Tile hero icon="users" label="Students renewed" value={fmtNum(count('student', 'approved'))} sub="Enrolled in their section" />
+            <Tile hero icon="users" label="Students" value={fmtNum(count('student', 'approved'))} sub="Enrolled in their section" />
             <Tile icon="checkCircle" tone="neutral" label="Students not yet renewed" value={fmtNum(count('student', 'none'))} sub="They renew themselves in the app" />
             <Tile icon="school" tone="warn" label="Instructors waiting" value={fmtNum(count('instructor', 'pending'))} sub={`${count('instructor', 'none')} haven’t confirmed`} />
             <Tile icon="shield" tone="neutral" label="Instructors confirmed" value={fmtNum(count('instructor', 'approved'))} sub="Can be given schedules" />
@@ -137,13 +138,13 @@ export default function Renewals({ embedded = false, initialKind = 'student' }: 
                     setSection('');
                   }}
                   aria-label="Filter by program or course">
-                  <option value="">All programs ({fmtNum(inTab.length)})</option>
+                  <option value="">All programs</option>
                   {programOptions.map((name) => (
                     <option key={name} value={name}>
-                      {name} ({fmtNum(programCounts.get(name) ?? 0)})
+                      {name}
                     </option>
                   ))}
-                  {programCounts.get('—') ? <option value="—">No program given ({fmtNum(programCounts.get('—') ?? 0)})</option> : null}
+                  {programCounts.get('—') ? <option value="—">No program given</option> : null}
                 </select>
               ) : null}
               {kind === 'student' ? (

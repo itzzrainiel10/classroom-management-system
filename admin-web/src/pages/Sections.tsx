@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { programCode } from '../services/program';
 import { Icon } from '../components/icons';
 import { Pager, usePaged } from '../components/pager';
 import { useWorkspace } from '../layouts/AdminLayout';
@@ -13,9 +14,9 @@ export default function Sections() {
   const [del, setDel] = useState<Section | null>(null);
   const [year, setYear] = useState('all');
   const [program, setProgram] = useState('all');
-  const programs = [...new Set(w.sections.map((s) => (s.program ?? '').trim().toUpperCase()).filter(Boolean))].sort();
+  const programs = [...new Set(w.sections.map((s) => programCode(s.program)).filter(Boolean))].sort();
   const [openId, setOpenId] = useState<string | null>(null);
-  const rows = w.sections.filter((s) => (year === 'all' || String(s.year_level) === year) && (program === 'all' || (s.program ?? '').trim().toUpperCase() === program));
+  const rows = w.sections.filter((s) => (year === 'all' || String(s.year_level) === year) && (program === 'all' || programCode(s.program) === program));
   const { shown: pageRows, paging } = usePaged(rows, `${year}|${program}`);
   const students = (id: string) => w.profiles.filter((p) => p.section_id === id);
   const classes = (id: string) => w.schedules.filter((x) => x.section_id === id && x.semester === w.settings.current_semester && x.academic_year === w.settings.current_academic_year);
@@ -37,7 +38,7 @@ export default function Sections() {
           <option value="all">All programs</option>
           {programs.map((p) => (
             <option key={p} value={p}>
-              {p} ({w.sections.filter((s) => (s.program ?? '').trim().toUpperCase() === p).length})
+              {p}
             </option>
           ))}
         </select>
@@ -144,7 +145,7 @@ function SectionForm({ value, onClose, onSaved }: { value: Partial<Section>; onC
     setBusy(true);
     setErr(null);
     try {
-      await saveSection({ id: v.id, name: v.name.trim(), program: (v.program ?? '').trim().toUpperCase(), year_level: Number(v.year_level ?? 1), department: (v.department ?? '').trim() });
+      await saveSection({ id: v.id, name: v.name.trim(), program: programCode(v.program), year_level: Number(v.year_level ?? 1), department: (v.department ?? '').trim() });
       onSaved();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));

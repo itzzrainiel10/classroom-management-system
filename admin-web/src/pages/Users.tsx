@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { programCode } from '../services/program';
 import { Icon } from '../components/icons';
 import { Pager, usePaged } from '../components/pager';
 import { useWorkspace } from '../layouts/AdminLayout';
@@ -41,17 +42,17 @@ export default function Users({ only }: { only?: 'student' | 'instructor' } = {}
   const sectionsOf = (u: (typeof all)[number]) => (u.section === '—' ? ['—'] : u.section.split(', ').filter(Boolean));
   /** A student's program: the program of their section(s), in capitals (e.g. BSIT). */
   const programsOf = (u: (typeof all)[number]) => {
-    const list = sectionsOf(u).map((name) => (w.sections.find((x) => x.name === name)?.program ?? '').trim().toUpperCase()).filter(Boolean);
+    const list = sectionsOf(u).map((name) => programCode(w.sections.find((x) => x.name === name)?.program)).filter(Boolean);
     return list.length ? [...new Set(list)] : ['—'];
   };
   const programCounts = new Map<string, number>();
   for (const u of students) for (const p of programsOf(u)) programCounts.set(p, (programCounts.get(p) ?? 0) + 1);
-  const programOptions = [...new Set([...w.sections.map((x) => (x.program ?? '').trim().toUpperCase()).filter(Boolean), ...[...programCounts.keys()].filter((p) => p !== '—')])].sort();
+  const programOptions = [...new Set([...w.sections.map((x) => programCode(x.program)).filter(Boolean), ...[...programCounts.keys()].filter((p) => p !== '—')])].sort();
   const studentsInProgram = students.filter((u) => !program || programsOf(u).includes(program));
   const sectionCounts = new Map<string, number>();
   for (const u of studentsInProgram) for (const sec of sectionsOf(u)) sectionCounts.set(sec, (sectionCounts.get(sec) ?? 0) + 1);
   // Every section the school has (even empty ones), then any others found on students, A–Z.
-  const sectionOptions = [...new Set([...w.sections.filter((x) => !program || (x.program ?? '').trim().toUpperCase() === program).map((x) => x.name), ...[...sectionCounts.keys()].filter((x) => x !== '—')])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const sectionOptions = [...new Set([...w.sections.filter((x) => !program || programCode(x.program) === program).map((x) => x.name), ...[...sectionCounts.keys()].filter((x) => x !== '—')])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const filterBySection = tab === 'student' && !!section;
   const filterByProgram = tab === 'student' && !!program;
   const rows = all
@@ -120,13 +121,13 @@ export default function Users({ only }: { only?: 'student' | 'instructor' } = {}
             <label className="row" style={{ gap: 8, margin: 0 }}>
               <small style={{ color: 'var(--text-soft)', fontWeight: 600 }}>Program</small>
               <select className="select" style={{ width: 'auto', minWidth: 150 }} value={program} onChange={(e) => chooseProgram(e.target.value)} aria-label="Filter students by program or course">
-                <option value="">All programs ({fmtNum(students.length)})</option>
+                <option value="">All programs</option>
                 {programOptions.map((name) => (
                   <option key={name} value={name}>
-                    {name} ({fmtNum(programCounts.get(name) ?? 0)})
+                    {name}
                   </option>
                 ))}
-                {programCounts.get('—') ? <option value="—">No program ({fmtNum(programCounts.get('—') ?? 0)})</option> : null}
+                {programCounts.get('—') ? <option value="—">No program</option> : null}
               </select>
             </label>
           ) : null}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
+import { programCode } from '../services/program';
 import { Icon } from '../components/icons';
 import { Pager, usePaged } from '../components/pager';
 import { useWorkspace } from '../layouts/AdminLayout';
@@ -81,8 +82,8 @@ export default function Schedules() {
     return [...set];
   }, [w]);
   const depts = [...new Set(w.instructorProfiles.map((p) => p.department).filter(Boolean))].sort();
-  const programs = [...new Set(w.sections.map((s) => (s.program ?? '').trim().toUpperCase()).filter(Boolean))].sort();
-  const programOfSection = (id: string) => (w.sections.find((x) => x.id === id)?.program ?? '').trim().toUpperCase();
+  const programs = [...new Set(w.sections.map((s) => programCode(s.program)).filter(Boolean))].sort();
+  const programOfSection = (id: string) => programCode(w.sections.find((x) => x.id === id)?.program);
   const needle = q.trim().toLowerCase();
   const activeFilterCount = [needle, program !== 'all', instructor !== 'all', section !== 'all', subject !== 'all', day !== 'all', year !== 'all', dept !== 'all'].filter(Boolean).length;
   const clearFilters = () => {
@@ -244,7 +245,7 @@ export default function Schedules() {
             <span>Section</span>
             <select className="select" value={section} onChange={(e) => setParam('section', e.target.value)} aria-label="Section">
               <option value="all">All sections</option>
-              {w.sections.filter((s) => program === 'all' || (s.program ?? '').trim().toUpperCase() === program).map((s) => (
+              {w.sections.filter((s) => program === 'all' || programCode(s.program) === program).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>

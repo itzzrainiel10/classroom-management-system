@@ -74,7 +74,7 @@ export default function StudentRenew() {
     setBusy(true);
     setErr(null);
     try {
-      await submitRenewal({ ...v, full_name: v.full_name.trim(), program: v.program.trim(), year_level: year, section_id: section });
+      await submitRenewal({ ...v, full_name: v.full_name.trim(), program: (PROGRAM_OPTIONS.find((o) => o.label === v.program)?.aliases[0] ?? v.program.trim()).toUpperCase(), year_level: year, section_id: section });
       await refresh();
       setReviewing(false);
       router.back();
