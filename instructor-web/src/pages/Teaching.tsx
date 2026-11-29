@@ -6,6 +6,7 @@ import { AnnouncementChat } from '../components/announcement-chat';
 import { SubmissionsModal } from '../components/submissions-modal';
 import { Pager, usePaged } from '../components/pager';
 import { CardHead, Confirm, Empty, ErrorNote, Field, Loading, Modal, PageHeader, Tile } from '../components/ui';
+import { toast } from '../components/toast';
 import { useData } from '../hooks/useData';
 import { downloadCsv, fmtDateTime, fmtNum } from '../services/format';
 import {
@@ -21,6 +22,7 @@ import {
   isManual,
   postAnnouncement,
   postAssignment,
+  updateAssignmentDue,
   ACCEPT_FILES,
   MAX_FILE_MB,
   attachmentUrl,
@@ -168,6 +170,8 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
   const [del, setDel] = useState<{ id: string; title: string; attachments?: Attachment[] } | null>(null);
   const [chatId, setChatId] = useState<string | null>(null);
   const [subsFor, setSubsFor] = useState<{ id: string; class_id: string; title: string; due_at: string | null } | null>(null);
+  /** The activity whose deadline is being changed (to reopen it). */
+  const [dueFor, setDueFor] = useState<{ id: string; title: string; due_at: string | null } | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [fileKey, setFileKey] = useState(0);
 
@@ -221,6 +225,13 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
   const clsOf = (id: string) => classes.data?.find((c) => c.id === id);
   const recentAnnouncement = !isTask ? posts.data?.announcements.find((a) => a.class_id === v.class_id) : undefined;
   const linked = linkAnnouncement ? list.find((p) => p.id === linkAnnouncement) : undefined;
+  const { shown: pagePosts, paging: postPaging } = usePaged<(typeof list)[number]>(list as (typeof list)[number][], isTask ? kind : v.class_id);
+  const focusId = linked?.id ?? (isTask ? linkActivity : null);
+  const focusIndex = focusId ? list.findIndex((p) => p.id === focusId) : -1;
+  useEffect(() => {
+    if (focusIndex >= 0) postPaging.setPage(Math.floor(focusIndex / postPaging.size));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusIndex]);
 
   useEffect(() => {
     if (isTask) {
@@ -288,7 +299,7 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
                   </div>
                 ) : null}
                 {isTask ? (
-                  <Field label="Deadline" required hint="Required. Work turned in after it is marked late.">
+                  <Field label="Deadline" required hint="Required. After the deadline the activity closes; you can reopen it by moving the deadline.">
                     <input className="input" type="datetime-local" value={v.due} onChange={(e) => setV({ ...v, due: e.target.value })} />
                   </Field>
                 ) : null}
@@ -305,14 +316,23 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
             <Loading />
           ) : list.length ? (
             <div className="list">
-              {list.map((p) => (
+              {pagePosts.map((p) => (
                 <div key={p.id} id={`post-${p.id}`} className="post-entry">
                   <div className="list-item" style={{ alignItems: 'flex-start' }}>
                     <span className="ic">
                       <Icon name={isTask ? 'edit' : 'megaphone'} size={16} />
                     </span>
                     <div className="grow">
-                      <b>{p.title}</b>
+                      <div className="post-head">
+                        <b className="post-title">{p.title}</b>
+                        {'due_at' in p && p.due_at ? (
+                          isClosed(p.due_at) ? (
+                            <span className="badge red">Closed</span>
+                          ) : (
+                            <span className="badge green">Open</span>
+                          )
+                        ) : null}
+                      </div>
                       <small style={{ display: 'block' }}>{classLabel(clsOf(p.class_id))}</small>
                       <small style={{ display: 'block', whiteSpace: 'pre-wrap' }}>{'description' in p ? p.description : p.message}</small>
                       {'attachments' in p && p.attachments?.length ? (
@@ -329,16 +349,18 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
                                   setMsg({ text: e instanceof Error ? e.message : String(e), ok: false });
                                 }
                               }}>
-                              <Icon name="download" size={13} /> {a.name} <small>{fmtSize(a.size)}</small>
+                              <Icon name="download" size={13} /> <span className="attach-name">{a.name}</span> <small>{fmtSize(a.size)}</small>
                             </button>
                           ))}
                         </div>
                       ) : null}
                       <small style={{ display: 'block', color: 'var(--muted)' }}>
                         Posted {fmtDateTime(p.created_at)}
-                        {'due_at' in p && p.due_at ? ` · Due ${fmtDateTime(p.due_at)}` : ''}
+                        {'due_at' in p && p.due_at ? (
+                          <span style={isClosed(p.due_at) ? { color: 'var(--danger)', fontWeight: 600 } : undefined}> · Due {fmtDateTime(p.due_at)}</span>
+                        ) : null}
                       </small>
-                    </div>
+                      <div className="post-actions">
                     {!isTask ? (
                       <button
                         className="btn btn-secondary btn-sm"
@@ -355,15 +377,26 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
                       <button className="btn btn-secondary btn-sm" type="button" aria-expanded={chatId === p.id} onClick={() => setChatId((current) => (current === p.id ? null : p.id))}>
                         {chatId === p.id ? 'Hide chats' : 'Chats'}
                       </button>
+                      {'due_at' in p ? (
+                        <button
+                          className={`btn btn-sm ${p.due_at && isClosed(p.due_at) ? 'btn-primary' : 'btn-secondary'}`}
+                          type="button"
+                          onClick={() => setDueFor({ id: p.id, title: p.title, due_at: p.due_at })}>
+                          <Icon name="calendar" size={14} /> {p.due_at && isClosed(p.due_at) ? 'Reopen' : 'Change deadline'}
+                        </button>
+                      ) : null}
                       </>
                     )}
-                    <button className="btn btn-ghost btn-sm" onClick={() => setDel({ id: p.id, title: p.title, attachments: 'attachments' in p ? p.attachments : [] })} aria-label={`Delete ${p.title}`}>
+                    <button className="btn btn-ghost btn-sm post-delete" onClick={() => setDel({ id: p.id, title: p.title, attachments: 'attachments' in p ? p.attachments : [] })} aria-label={`Delete ${p.title}`}>
                       <Icon name="trash" size={14} />
                     </button>
+                      </div>
+                    </div>
                   </div>
                   {chatId === p.id ? <AnnouncementChat announcementId={p.id} kind={isTask ? 'activity' : 'announcement'} /> : null}
                 </div>
               ))}
+              <Pager paging={postPaging} noun={isTask ? 'activities' : 'announcements'} />
             </div>
           ) : (
             <Empty icon={isTask ? 'edit' : 'megaphone'} title={isTask ? 'No activities yet' : 'No announcements yet'} />
@@ -371,6 +404,16 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
         </div>
       </div>
       {subsFor ? <SubmissionsModal assignment={subsFor} onClose={() => setSubsFor(null)} /> : null}
+      {dueFor ? (
+        <DeadlineModal
+          activity={dueFor}
+          onClose={() => setDueFor(null)}
+          onSaved={async () => {
+            setDueFor(null);
+            await posts.refresh();
+          }}
+        />
+      ) : null}
       {del ? (
         <Confirm
           title={`Delete “${del.title}”?`}
@@ -386,6 +429,62 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
         />
       ) : null}
     </>
+  );
+}
+
+const isClosed = (dueAt: string) => Date.now() > new Date(dueAt).getTime();
+
+
+/** Change an activity's deadline. A closed activity reopens when the deadline is moved later. */
+function DeadlineModal({ activity, onClose, onSaved }: { activity: { id: string; title: string; due_at: string | null }; onClose: () => void; onSaved: () => void }) {
+  const closed = !!activity.due_at && isClosed(activity.due_at);
+  const suggested = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    d.setHours(23, 59, 0, 0);
+    return d;
+  };
+  const [value, setValue] = useState(toLocalInput(closed || !activity.due_at ? suggested().toISOString() : activity.due_at));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const picked = value ? new Date(value) : null;
+  const stillClosed = !!picked && picked.getTime() <= Date.now();
+
+  const save = async () => {
+    if (!picked || Number.isNaN(picked.getTime())) return setError('Choose a date and time.');
+    if (stillClosed) return setError('Choose a time in the future, or students still can’t turn in.');
+    setBusy(true);
+    setError(null);
+    try {
+      await updateAssignmentDue(activity.id, picked.toISOString());
+      toast.success(closed ? 'Activity reopened' : 'Deadline changed', `Students can turn in until ${fmtDateTime(picked.toISOString())}.`);
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={closed ? `Reopen “${activity.title}”` : `Change the deadline of “${activity.title}”`}
+      sub={activity.due_at ? `${closed ? 'Closed since' : 'Currently due'} ${fmtDateTime(activity.due_at)}` : undefined}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn-secondary" type="button" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" type="button" onClick={() => void save()} disabled={busy}>
+            {busy ? 'Saving…' : closed ? 'Reopen activity' : 'Save deadline'}
+          </button>
+        </>
+      }>
+      <Field label="New deadline" required hint="Students can turn in, update or unsubmit their work until this time.">
+        <input className="input" type="datetime-local" value={value} min={toLocalInput(new Date().toISOString())} onChange={(e) => setValue(e.target.value)} autoFocus />
+      </Field>
+      {error ? <ErrorNote message={error} /> : null}
+    </Modal>
   );
 }
 

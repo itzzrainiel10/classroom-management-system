@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Paged } from '@/components/paged';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -102,7 +103,7 @@ export function NotificationsScreen() {
       <OfflineNote show={offline} savedAt={savedAt} />
       {loading && !data ? <Loading /> : null}
       {data && data.length === 0 ? <Empty icon="notifications-outline" title="No notifications" body="Class messages, approvals and schedule changes appear here." /> : null}
-      {data?.map((n) => <NoticeCard key={n.id} n={n} />)}
+      <Paged items={data ?? []} noun="notifications" render={(n) => <NoticeCard key={n.id} n={n} />} />
     </Screen>
   );
 }

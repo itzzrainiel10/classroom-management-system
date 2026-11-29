@@ -2,7 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Alert, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader, Caption, Card, Empty, H2, Label, Loading, OfflineNote, Pill, Row, Screen } from '@/components/ui';
+import { TabHero } from '@/components/hero';
+import { Caption, Card, Empty, H2, Label, Loading, OfflineNote, Pill, Row, Screen } from '@/components/ui';
 import { ScheduleTable, SemesterEnded, TermBanner, termPhase, useTimetable, WeekPlanner, weeklyHours } from '@/components/official-schedule';
 import { colors } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
@@ -69,9 +70,9 @@ export default function InstructorSchedule() {
       { text: 'Remove', style: 'destructive', onPress: () => { const o = deleteOp('class_schedules', s.id, 'Remove schedule'); save(o.op, o.label); } },
     ]);
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.primary }} edges={['top']}>
       <Screen onRefresh={refresh}>
-        <AppHeader crumb="Instructor" title="Teaching Schedule" subtitle="Your official classes, set by the administrator." />
+        <TabHero role="instructor" title="Teaching Schedule" subtitle="Your official classes, set by the administrator." />
         <OfflineNote show={offline || timetable.offline} savedAt={savedAt ?? timetable.savedAt} />
         <TermBanner
           term={timetable.data?.term}

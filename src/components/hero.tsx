@@ -1,8 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router, type Href } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Bell } from '@/components/notifications';
-import { colors, themed } from '@/constants/theme';
+import { Bleed } from '@/components/ui';
+import { colors, radius, text, themed } from '@/constants/theme';
 
 const SEAL = require('../../assets/images/splash-icon.png');
 
@@ -44,7 +46,31 @@ export function HeroTopBar({ role, onSettings, onSignOut, onBell, showLogo = tru
   );
 }
 
+/**
+ * For the other tabs (Classes, Quizzes, Schedule…): only the top of the Home header in green
+ * (seal, "CvSU CMS · ROLE", notifications and Settings), then the screen's title in normal text.
+ * Put it first inside a Screen, in a SafeAreaView with the primary (green) background.
+ */
+export function TabHero({ role, title, subtitle }: { role: 'student' | 'instructor'; title: string; subtitle?: string }) {
+  return (
+    <>
+      <Bleed style={styles.tabHero}>
+        <HeroBackdrop sealSize={0} />
+        <HeroTopBar role={role === 'student' ? 'Student' : 'Instructor'} onSettings={() => router.push('/settings')} onBell={() => router.push(`/${role}/notifications` as Href)} />
+      </Bleed>
+      <View style={{ gap: 2 }}>
+        <Text style={text.h1} accessibilityRole="header">
+          {title}
+        </Text>
+        {subtitle ? <Text style={text.caption}>{subtitle}</Text> : null}
+      </View>
+    </>
+  );
+}
+
 const styles = themed(() => StyleSheet.create({
+  // Just the top bar: its own bottom margin is removed so the green strip stays short.
+  tabHero: { backgroundColor: colors.primary, padding: 20, paddingTop: 12, paddingBottom: 0, gap: 0, borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl, overflow: 'hidden' },
   watermark: { position: 'absolute', opacity: 0.07 },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },

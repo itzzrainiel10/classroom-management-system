@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { Icon } from '../components/icons';
+import { Pager, usePaged } from '../components/pager';
 import { useWorkspace } from '../layouts/AdminLayout';
 import { ActionIconButton, CardHead, Empty, ErrorNote, Field, Loading, Modal, PageHeader } from '../components/ui';
 import { SEMESTERS, saveSettings, useData } from '../services/data';
@@ -36,10 +37,11 @@ export default function Semesters() {
     await Promise.all([refresh(), refreshWorkspace()]);
   };
 
+  const completed = (data?.semesters ?? []).filter((s) => s.status === 'completed');
+  const { shown: pageCompleted, paging } = usePaged(completed);
   if (loading && !data) return <Loading />;
   const active = data?.semesters.find((s) => s.status === 'active') ?? null;
   const preview = data?.preview ?? null;
-  const completed = (data?.semesters ?? []).filter((s) => s.status === 'completed');
   const archiveOf = (id: string) => data?.archives.find((a) => a.semester_id === id);
   const minStart = firstAllowedDay(data?.semesters ?? []);
 
@@ -101,7 +103,7 @@ export default function Semesters() {
                 </tr>
               </thead>
               <tbody>
-                {completed.map((s) => {
+                {pageCompleted.map((s) => {
                   const a = archiveOf(s.id)?.summary;
                   return (
                     <tr key={s.id}>
@@ -119,7 +121,9 @@ export default function Semesters() {
               </tbody>
             </table>
           </div>
-        ) : (
+        ) : null}
+        {completed.length ? <Pager paging={paging} noun="semesters" /> : null}
+        {completed.length ? null : (
           <Empty icon="clock" title="No archived semesters yet" body="When you end a semester, it appears here with a summary of what was archived." />
         )}
       </div>

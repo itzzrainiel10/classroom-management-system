@@ -387,6 +387,11 @@ export async function postAssignment(v: { class_id: string; title: string; descr
   }
 }
 
+/** Moves an activity's deadline. Students can turn in until it, so a later deadline reopens a closed activity. */
+export async function updateAssignmentDue(id: string, dueAt: string) {
+  must(await supabase.from('assignments').update({ due_at: dueAt }).eq('id', id).select('id'));
+}
+
 /** A short-lived download link for an attachment (the bucket is private). */
 export async function attachmentUrl(a: Attachment) {
   const { data, error } = await supabase.storage.from('assignment-files').createSignedUrl(a.path, 60 * 10, { download: a.name });

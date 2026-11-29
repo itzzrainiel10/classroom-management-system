@@ -66,7 +66,8 @@ export function SubmissionPanel({
   const [picked, setPicked] = useState<PickedFile[]>([]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const late = !!dueAt && Date.now() > new Date(dueAt).getTime();
+  // Closed after the deadline: no turning in, updating or unsubmitting until the instructor moves the deadline.
+  const closed = !!dueAt && Date.now() > new Date(dueAt).getTime();
 
   const start = () => {
     setKept(submission?.files ?? []);
@@ -125,11 +126,10 @@ export function SubmissionPanel({
       },
     ]);
 
-  if (editing) {
+  if (editing && !closed) {
     return (
       <View style={styles.box}>
         <Text style={styles.title}>{submission ? 'Update your work' : 'Turn in your work'}</Text>
-        {late ? <Caption style={{ color: colors.danger }}>The deadline has passed: it will be marked late.</Caption> : null}
         {kept.map((f) => (
           <FileChip key={f.path} name={f.name} size={f.size} onPress={() => void openSubmissionFile(f)} onRemove={() => setKept(kept.filter((x) => x.path !== f.path))} />
         ))}
@@ -147,8 +147,17 @@ export function SubmissionPanel({
     );
   }
 
+  const closedNote = (
+    <View style={styles.closed} accessibilityRole="alert">
+      <Ionicons name="lock-closed" size={16} color={colors.danger} />
+      <Text style={styles.closedText}>
+        {submission ? 'Closed: the deadline has passed, so your work can no longer be changed.' : 'Closed: the deadline has passed. Ask your instructor if you need it reopened.'}
+      </Text>
+    </View>
+  );
+
   if (!submission) {
-    return <Button title="Turn in your work" icon="cloud-upload-outline" small onPress={start} />;
+    return closed ? closedNote : <Button title="Turn in your work" icon="cloud-upload-outline" small onPress={start} />;
   }
 
   return (
@@ -172,7 +181,8 @@ export function SubmissionPanel({
           <Text style={styles.noteText}>{submission.feedback}</Text>
         </View>
       ) : null}
-      {!submission.reviewed_at ? (
+      {closed && !submission.reviewed_at ? closedNote : null}
+      {!submission.reviewed_at && !closed ? (
         <Row>
           <Button title="Unsubmit" variant="ghost" small style={{ flex: 1 }} onPress={unsubmit} disabled={busy} />
           <Button title="Edit & resubmit" icon="create-outline" variant="secondary" small style={{ flex: 1 }} onPress={start} disabled={busy} />
@@ -190,6 +200,8 @@ const styles = themed(() =>
     fileName: { fontWeight: '600', color: colors.text },
     note: { minHeight: 70, borderWidth: 1.5, borderColor: colors.line, borderRadius: radius.md, padding: 10, fontSize: 14.5, color: colors.text, textAlignVertical: 'top', backgroundColor: colors.card },
     noteText: { fontSize: 14, color: colors.text, lineHeight: 20 },
+    closed: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 10, backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: colors.dangerLine },
+    closedText: { flex: 1, color: colors.danger, fontSize: 13.5, fontWeight: '700', lineHeight: 18 },
     feedback: { gap: 2, padding: 10, borderRadius: 10, backgroundColor: colors.goldSoft },
   }),
 );

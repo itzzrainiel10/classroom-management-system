@@ -19,7 +19,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { colors, radius, shadow, text, themed } from '@/constants/theme';
+import { colors, onAccent, radius, shadow, text, themed } from '@/constants/theme';
 import { phDigits, phLocal, phStored } from '@/lib/phone';
 import { CONTENT_MAX, centered, useLayout } from '@/lib/responsive';
 
@@ -368,6 +368,7 @@ export function ListItem({
   icon,
   onPress,
   last,
+  accent,
 }: {
   title: string;
   subtitle?: string;
@@ -375,6 +376,8 @@ export function ListItem({
   icon?: IconName;
   onPress?: () => void;
   last?: boolean;
+  /** Colours the icon square (e.g. in the class's colour). */
+  accent?: string;
 }) {
   return (
     <Pressable
@@ -382,8 +385,8 @@ export function ListItem({
       disabled={!onPress}
       style={({ pressed }) => [styles.listItem, last && { borderBottomWidth: 0 }, pressed && { backgroundColor: colors.primarySoft }]}>
       {icon ? (
-        <View style={styles.listIcon}>
-          <Ionicons name={icon} size={18} color={colors.primary} />
+        <View style={[styles.listIcon, accent ? { backgroundColor: accent } : null]}>
+          <Ionicons name={icon} size={18} color={accent ? onAccent() : colors.primary} />
         </View>
       ) : null}
       <View style={{ flex: 1, gap: 2 }}>

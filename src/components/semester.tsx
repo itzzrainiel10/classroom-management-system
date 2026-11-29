@@ -297,15 +297,9 @@ export function SemesterEndedCard({ role }: { role: Role }) {
         {!last
           ? 'No semester is running right now. You’ll get a notification when the next semester opens.'
           : role === 'student'
-            ? 'Your classes, grades and attendance are saved in My Semesters. Renew your enrollment for the next semester below.'
-            : 'Your classes, grades and attendance are saved in Previous Semesters. Confirm your status for the next semester below.'}
+            ? 'Renew your enrollment for the next semester below.'
+            : 'Confirm your status for the next semester below.'}
       </Caption>
-      {last ? (
-      <Pressable onPress={() => router.push(`/${role}/semesters` as Href)} accessibilityRole="button" style={({ pressed }) => [styles.endedLink, pressed && { opacity: 0.7 }]}>
-        <Text style={styles.endedLinkText}>{role === 'student' ? 'Open My Semesters' : 'Open Previous Semesters'}</Text>
-        <Ionicons name="arrow-forward" size={16} color={colors.primary} />
-      </Pressable>
-      ) : null}
     </Card>
   );
 }

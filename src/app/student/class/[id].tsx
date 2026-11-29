@@ -1,4 +1,6 @@
 import { AttachmentList } from '@/components/attachments';
+import { classColor, classStripe } from '@/components/class-color';
+import { Paged } from '@/components/paged';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
@@ -64,26 +66,30 @@ export default function StudentClass() {
         <>
           <Label>Quizzes</Label>
           {quizzes.length ? (
-            <ListCard>
-              {quizzes.map((q, i) => (
+            <Paged
+              items={quizzes}
+              noun="quizzes"
+              wrap={(c) => <ListCard>{c}</ListCard>}
+              render={(q, _i, last) => (
                 <ListItem
                   key={q.id}
                   icon="create-outline"
+                  accent={classColor(cls?.code)}
                   title={q.title}
                   subtitle={`${q.questions} questions · ${q.time_limit_minutes} minutes · Due ${fmtDate(q.due_at)}`}
                   right={<QuizBadge q={q} />}
-                  last={i === quizzes.length - 1}
+                  last={last}
                   onPress={() => router.push(quizHref(q))}
                 />
-              ))}
-            </ListCard>
+              )}
+            />
           ) : (
             <Caption>No quizzes yet.</Caption>
           )}
           <Label>Activities</Label>
           {assignments.length ? (
-            assignments.map((a) => (
-              <Card key={a.id} style={{ gap: 4 }}>
+            <Paged items={assignments} noun="activities" render={(a) => (
+              <Card key={a.id} style={[{ gap: 4 }, classStripe(cls?.code)]}>
                 <Label>To do · Due {fmtDate(a.due_at)}</Label>
                 <H2>{a.title}</H2>
                 {a.description ? <Body>{a.description}</Body> : null}
@@ -92,15 +98,13 @@ export default function StudentClass() {
                 <SubmissionPanel assignmentId={a.id} dueAt={a.due_at} submission={mySubmission(data, a.id)} onChanged={refresh} />
                 <ActivityQuestions activityId={a.id} />
               </Card>
-            ))
+            )} />
           ) : (
             <Caption>No activities yet.</Caption>
           )}
         </>
       ) : announcements.length ? (
-        announcements.map((a) => (
-          <AnnouncementCard key={a.id} a={a} />
-        ))
+        <Paged items={announcements} noun="announcements" render={(a) => <AnnouncementCard key={a.id} a={a} colored />} />
       ) : (
         <Caption>No announcements yet.</Caption>
       )}

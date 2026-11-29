@@ -21,10 +21,7 @@ export default function InstructorLayout() {
       <Stack.Screen name="omr/review/[id]" options={{ title: 'Review answer sheet' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
       <Stack.Screen name="grade/[id]" options={{ title: 'Grade answers' }} />
-      <Stack.Screen name="semesters" options={{ title: 'Previous Semesters' }} />
       <Stack.Screen name="renew" options={{ title: 'Confirm Status' }} />
-      <Stack.Screen name="semester/[id]" options={{ title: 'Semester' }} />
-      <Stack.Screen name="archived-class/[id]" options={{ title: 'Archived class' }} />
     </Stack>
   );
 }

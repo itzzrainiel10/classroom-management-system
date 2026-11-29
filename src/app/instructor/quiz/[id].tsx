@@ -1,3 +1,4 @@
+import { Paged } from '@/components/paged';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Share, View } from 'react-native';
@@ -167,8 +168,7 @@ export default function QuizResults() {
 
       <Label>Student · Score</Label>
       {attempts.length ? (
-        <ListCard>
-          {attempts.map((a, i) => {
+        <Paged items={attempts} noun="students" wrap={(c) => <ListCard>{c}</ListCard>} render={(a, _i, last) => {
             const p = pct(a.score, a.total);
             return (
               <ListItem
@@ -176,7 +176,7 @@ export default function QuizResults() {
                 title={a.student_name || a.student_email}
                 subtitle={`Submitted ${fmtDateTime(a.submitted_at)}${(quiz.max_attempts ?? 1) > 1 ? ` · attempt ${a.attempts_used ?? 1} of ${quiz.max_attempts}` : ''}${a.needs_grading ? ' · Needs grading' : a.graded_at ? ' · Graded' : ''}`}
                 onPress={() => router.push({ pathname: '/instructor/grade/[id]', params: { id: a.id } })}
-                last={i === attempts.length - 1}
+                last={last}
                 right={
                   <View style={{ alignItems: 'flex-end' }}>
                     {a.needs_grading ? <Pill label="Needs grading" tone="gold" /> : null}
@@ -190,8 +190,7 @@ export default function QuizResults() {
                 }
               />
             );
-          })}
-        </ListCard>
+          }} />
       ) : (
         <Caption>No submissions yet.</Caption>
       )}
@@ -199,11 +198,12 @@ export default function QuizResults() {
       {pendingStudents.length ? (
         <>
           <Label>Not yet submitted</Label>
-          <ListCard>
-            {pendingStudents.map((s, i) => (
-              <ListItem key={s.id} title={s.full_name || s.email} last={i === pendingStudents.length - 1} right={<Pill label="Pending" tone="gold" />} />
-            ))}
-          </ListCard>
+          <Paged
+            items={pendingStudents}
+            noun="students"
+            wrap={(c) => <ListCard>{c}</ListCard>}
+            render={(s, _i, last) => <ListItem key={s.id} title={s.full_name || s.email} last={last} right={<Pill label="Pending" tone="gold" />} />}
+          />
         </>
       ) : null}
 

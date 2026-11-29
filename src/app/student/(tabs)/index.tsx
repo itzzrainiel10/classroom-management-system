@@ -181,14 +181,10 @@ export default function StudentHome() {
 
         <Label>Your menu</Label>
         <View style={{ gap: 10 }}>
-          <MenuRow icon="book" title="My Classes" body="Your learning, all in one place." onPress={() => router.push('/student/classes')} badge={badge(newClasses)} />
-          <MenuRow icon="create" title="Quizzes" body="Answer quizzes and see your scores." onPress={() => router.push('/student/quizzes')} badge={badge(newQuizzes)} />
           <MenuRow icon="document-text" title="Activities" body="Turn in your work and keep track of deadlines." onPress={() => router.push('/student/assignments')} badge={badge(newAssignments)} />
           <MenuRow icon="chatbubbles" title="Messages" body="Talk privately with your instructors." onPress={() => router.push('/messages')} badge={unreadMessages.data ? `${unreadMessages.data > 99 ? '99+' : unreadMessages.data} new` : undefined} />
           <MenuRow icon="megaphone" title="Announcements" body="The latest from your instructor." onPress={() => router.push('/student/announcements')} badge={badge(newAnnouncements)} />
           <MenuRow icon="checkmark-done" title="Attendance" body="Your attendance in each class." onPress={() => router.push('/student/attendance')} />
-          <MenuRow icon="calendar" title="Schedule" body="Your week at a glance." onPress={() => router.push('/student/schedule')} />
-          <MenuRow icon="archive" title="My Semesters" body="Grades and attendance from past semesters." onPress={() => router.push('/student/semesters')} />
         </View>
           </>
         )}

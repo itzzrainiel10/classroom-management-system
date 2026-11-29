@@ -149,7 +149,7 @@ export default function Renewals({ embedded = false, initialKind = 'student' }: 
               ) : null}
               {kind === 'student' ? (
                 <select className="select" style={{ width: 'auto', minWidth: 190 }} value={section} onChange={(e) => setSection(e.target.value)} aria-label="Filter by section">
-                  <option value="">All sections ({fmtNum(inProgram.length)})</option>
+                  <option value="">All sections</option>
                   {sectionOptions.map((name) => (
                     <option key={name} value={name}>
                       {name} ({fmtNum(sectionCounts.get(name) ?? 0)})

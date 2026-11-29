@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Paged } from '@/components/paged';
 import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -87,9 +88,7 @@ export default function Conversations() {
         )
       ) : null}
 
-      {list.map((c) => (
-        <Row key={c.id} c={c} me={userId} onChanged={refresh} />
-      ))}
+      <Paged items={list} noun="conversations" resetKey={`${q}|${tab}`} render={(c) => <Row key={c.id} c={c} me={userId} onChanged={refresh} />} />
 
       {hits.length ? (
         <>

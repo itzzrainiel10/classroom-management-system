@@ -2,7 +2,10 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader, Caption, Card, Empty, H2, Label, Loading, OfflineNote, Row, Screen } from '@/components/ui';
+import { TabHero } from '@/components/hero';
+import { ClassCard } from '@/components/class-card';
+import { Paged } from '@/components/paged';
+import { Caption, Card, Empty, H2, Label, Loading, OfflineNote, Row, Screen } from '@/components/ui';
 import { colors } from '@/constants/theme';
 import { useMarkSeen } from '@/hooks/use-seen';
 import { useStudentHome } from '@/hooks/use-student';
@@ -13,34 +16,32 @@ export default function StudentClasses() {
   const { data, loading, offline, savedAt, refresh } = useStudentHome();
   useMarkSeen('classes', data ? data.classes.map((c) => c.id) : undefined);
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.primary }} edges={['top']}>
       <Screen onRefresh={refresh}>
-        <AppHeader crumb="Student" title="My Classes" subtitle="Your learning, all in one place." />
+        <TabHero role="student" title="My Classes" subtitle="Your learning, all in one place." />
         <OfflineNote show={offline} savedAt={savedAt} />
         {loading && !data ? <Loading /> : null}
         {data && data.classes.length === 0 ? (
           <Empty icon="book-outline" title="No classes yet" body={`Ask your instructor to add ${email ?? 'your email'} to their class. It will show up here.`} />
         ) : null}
-        {data?.classes.map((c) => {
+        <Paged items={data?.classes ?? []} noun="classes" render={(c) => {
+          if (!data) return null;
           const quizzes = data.quizzes.filter((q) => q.class_id === c.id);
+          const activities = data.feed.assignments.filter((a) => a.class_id === c.id).length;
           return (
-            <Pressable key={c.id} onPress={() => router.push(`/student/class/${c.id}`)} style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
-              <Card style={{ gap: 8 }}>
-                <Label>My class</Label>
-                <View>
-                  <H2>{c.code}</H2>
-                  <Caption>
-                    {c.title} · Section {c.section}
-                  </Caption>
-                </View>
-                <Row style={{ gap: 16 }}>
-                  <Caption>{quizzes.length} quizzes</Caption>
-                  <Caption>{data.feed.assignments.filter((a) => a.class_id === c.id).length} assignments</Caption>
-                </Row>
-              </Card>
-            </Pressable>
+            <ClassCard
+              key={c.id}
+              code={c.code}
+              section={c.section}
+              title={c.title}
+              stats={[
+                { icon: 'create', label: `${quizzes.length} ${quizzes.length === 1 ? 'quiz' : 'quizzes'}` },
+                { icon: 'document-attach', label: `${activities} ${activities === 1 ? 'activity' : 'activities'}` },
+              ]}
+              onPress={() => router.push(`/student/class/${c.id}`)}
+            />
           );
-        })}
+        }} />
       </Screen>
     </SafeAreaView>
   );

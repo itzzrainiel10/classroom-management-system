@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader, Caption, Card, Empty, H2, Label, Loading, OfflineNote, Row, Screen, Segmented } from '@/components/ui';
+import { TabHero } from '@/components/hero';
+import { Caption, Card, Empty, H2, Label, Loading, OfflineNote, Row, Screen, Segmented } from '@/components/ui';
 import { colors, radius, themed } from '@/constants/theme';
 import { RenewalCard } from '@/components/renewal-card';
 import { OfficialClassCard, ScheduleTable, SemesterEnded, TermBanner, WeekPlanner, inSession, termPhase, useTimetable } from '@/components/official-schedule';
@@ -140,9 +141,9 @@ export default function StudentSchedule() {
   const outside = !ended && termPhase(term) !== 'upcoming' && !inSession(term, selected);
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.primary }} edges={['top']}>
       <Screen onRefresh={refresh}>
-        <AppHeader crumb="Student" title="Schedule" subtitle={view === 'week' ? 'Your classes week by week' : 'Your classes month by month'} />
+        <TabHero role="student" title="Schedule" subtitle={view === 'week' ? 'Your classes week by week' : 'Your classes month by month'} />
         <OfflineNote show={offline || timetable.offline} savedAt={savedAt ?? timetable.savedAt} />
         <TermBanner term={term} extra={section ? section.name : 'No section yet'} />
         {timetable.data && !section ? <RenewalCard role="student" /> : null}

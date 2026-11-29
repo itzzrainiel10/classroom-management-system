@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Paged } from '@/components/paged';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -35,6 +36,8 @@ export default function TakeAttendance() {
   const detail = useRemote(`class-${classId ?? 'none'}`, () => (classId ? fetchClassDetail(classId) : Promise.resolve(null)));
   const history = useRemote(`attendance-${classId ?? 'none'}`, () => (classId ? fetchClassAttendance(classId) : Promise.resolve({ sessions: [], records: [] })));
   const students = useMemo(() => detail.data?.students ?? [], [detail.data]);
+  // Counts use only students still in the class (records of removed students are kept but not counted).
+  const enrolled = useMemo(() => new Set(students.map((s) => s.email.toLowerCase())), [students]);
   const session = history.data?.sessions.find((s) => s.session_date === date);
 
   // Start from what was saved for this date, otherwise everyone Present.
@@ -137,8 +140,8 @@ export default function TakeAttendance() {
       {history.data?.sessions.length ? (
         <>
           <Label>Past meetings</Label>
-          {history.data.sessions.slice(0, 10).map((s) => {
-            const recs = history.data!.records.filter((r) => r.session_id === s.id);
+          <Paged items={history.data.sessions} noun="meetings" resetKey={classId} render={(s) => {
+            const recs = history.data!.records.filter((r) => r.session_id === s.id && enrolled.has(r.student_email.toLowerCase()));
             const p = recs.filter((r) => r.status === 'present').length;
             return (
               <Pressable key={s.id} onPress={() => setDate(s.session_date)}>
@@ -152,7 +155,7 @@ export default function TakeAttendance() {
                 </Card>
               </Pressable>
             );
-          })}
+          }} />
         </>
       ) : null}
     </Screen>

@@ -244,6 +244,20 @@ export function useA11y() {
   return prefs;
 }
 
+/** One accent colour per key (e.g. a subject or class code): the same key always gets the same colour. */
+// Different colours per class, each with a touch of green so they all match CvSU green:
+// emerald, olive, blue-green, lime, teal, moss, jade (brighter versions in dark mode).
+const ACCENTS_LIGHT = ['#0F7B4F', '#5F6B0E', '#0B6A80', '#4D7A12', '#0E7068', '#3B6B3B', '#00796B'];
+const ACCENTS_DARK = ['#3FBF7F', '#C2CC4A', '#4FC3DA', '#9BD54A', '#3CC3B5', '#8FBF7A', '#2FD1B8'];
+export function accentFor(key: string) {
+  let h = 0;
+  for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const list = isDark() ? ACCENTS_DARK : ACCENTS_LIGHT;
+  return list[h % list.length];
+}
+/** Text colour to put on an accent colour. */
+export const onAccent = () => (isDark() ? '#0B0F0D' : '#FFFFFF');
+
 export function scoreTone(pct: number, passing = 0.7) {
   return pct >= passing ? { fg: colors.primary, bg: colors.primarySoft } : { fg: colors.danger, bg: colors.dangerSoft };
 }

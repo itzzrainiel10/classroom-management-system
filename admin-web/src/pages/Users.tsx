@@ -135,7 +135,7 @@ export default function Users({ only }: { only?: 'student' | 'instructor' } = {}
             <label className="row" style={{ gap: 8, margin: 0 }}>
               <small style={{ color: 'var(--text-soft)', fontWeight: 600 }}>Section</small>
               <select className="select" style={{ width: 'auto', minWidth: 180 }} value={section} onChange={(e) => chooseSection(e.target.value)} aria-label="Filter students by section">
-                <option value="">All sections ({fmtNum(studentsInProgram.length)})</option>
+                <option value="">All sections</option>
                 {sectionOptions.map((name) => (
                   <option key={name} value={name}>
                     {name} ({fmtNum(sectionCounts.get(name) ?? 0)})

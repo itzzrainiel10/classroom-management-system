@@ -53,8 +53,11 @@ export default function Attendance() {
       return { name: s.full_name || s.email, email: s.email, present: p, absent: mine.length - p, total: mine.length };
     });
   }, [roster.data, history.data]);
-  const allRecs = history.data?.records ?? [];
+  // Counts use only students still in the class (records of removed students are kept but not counted).
+  const enrolled = new Set((roster.data ?? []).map((s) => s.email.toLowerCase()));
+  const allRecs = (history.data?.records ?? []).filter((r) => enrolled.has(r.student_email.toLowerCase()));
   const { shown: pageRows, paging } = usePaged(perStudent, classId);
+  const { shown: pageSessions, paging: sessionPaging } = usePaged(history.data?.sessions ?? [], classId);
   const overall = rate(allRecs.filter((r) => r.status === 'present').length, allRecs.length);
 
   const save = async () => {
@@ -210,8 +213,8 @@ export default function Attendance() {
           <CardHead title="Meetings" sub="Click a date to open it" />
           {history.data?.sessions.length ? (
             <div className="list">
-              {history.data.sessions.map((s) => {
-                const recs = history.data!.records.filter((r) => r.session_id === s.id);
+              {pageSessions.map((s) => {
+                const recs = allRecs.filter((r) => r.session_id === s.id);
                 const p = recs.filter((r) => r.status === 'present').length;
                 return (
                   <div key={s.id} className="list-item" style={{ cursor: 'pointer', background: s.session_date === date ? 'var(--primary-tint)' : undefined }} onClick={() => setDate(s.session_date)}>
@@ -236,6 +239,7 @@ export default function Attendance() {
                   </div>
                 );
               })}
+              <Pager paging={sessionPaging} noun="meetings" />
             </div>
           ) : (
             <Empty icon="calendar" title="No attendance yet" body="Saved meetings appear here." />

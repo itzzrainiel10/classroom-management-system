@@ -82,13 +82,6 @@ export default function Settings() {
           onPress={renewal?.open ? () => router.push(`/${isStudent ? 'student' : 'instructor'}/renew` as Href) : undefined}
           chevron={!!renewal?.open}
         />
-        <Row
-          icon="archive-outline"
-          title={isStudent ? 'My Semesters' : 'Previous Semesters'}
-          subtitle={isStudent ? 'Grades and attendance from past semesters' : 'Classes you handled before'}
-          onPress={() => router.push(`/${isStudent ? 'student' : 'instructor'}/semesters` as Href)}
-          chevron
-        />
         <Row icon="key-outline" title="Reset password" subtitle="Get a code by email and set a new password" onPress={() => router.push('/change-password')} chevron />
       </Section>
 

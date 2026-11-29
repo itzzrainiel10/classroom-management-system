@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { Icon } from './icons';
+import { Pager, usePaged } from './pager';
 import { Empty, ErrorNote, Loading, Modal } from './ui';
 import { downloadCsv, fmtDateTime } from '../services/format';
 import { fetchSubmissions, reviewSubmission, submissionFileUrl, type Submission } from '../services/submissions';
@@ -30,6 +31,8 @@ export function SubmissionsModal({ assignment, onClose }: { assignment: { id: st
   const done = new Set((subs ?? []).map((s) => s.student_email.toLowerCase()));
   const missing = roster.filter((r) => !done.has(r.email.toLowerCase()));
   const past = !!assignment.due_at && Date.now() > new Date(assignment.due_at).getTime();
+  const { shown: pageSubs, paging: subsPaging } = usePaged(subs ?? []);
+  const { shown: pageMissing, paging: missingPaging } = usePaged(missing);
 
   const exportCsv = () =>
     downloadCsv(`${assignment.title.replace(/[^\w-]+/g, '_')}_submissions.csv`, [
@@ -67,13 +70,16 @@ export function SubmissionsModal({ assignment, onClose }: { assignment: { id: st
           </div>
           {tab === 'in' ? (
             subs.length ? (
-              subs.map((s) => <Row key={s.id} s={s} onSaved={load} />)
+              <>
+                {pageSubs.map((s) => <Row key={s.id} s={s} onSaved={load} />)}
+                <Pager paging={subsPaging} noun="submissions" />
+              </>
             ) : (
               <Empty icon="upload" title="Nothing turned in yet" body="Students turn in their work from the mobile app. You get a notification for each one." />
             )
           ) : missing.length ? (
             <div className="list">
-              {missing.map((m) => (
+              {pageMissing.map((m) => (
                 <div key={m.id} className="list-item">
                   <div className="grow">
                     <b>{m.full_name || m.email}</b>
@@ -82,6 +88,7 @@ export function SubmissionsModal({ assignment, onClose }: { assignment: { id: st
                   <span className={`badge ${past ? 'red' : 'gray'}`}>{past ? 'Missing' : 'Not yet'}</span>
                 </div>
               ))}
+              <Pager paging={missingPaging} noun="students" />
             </div>
           ) : (
             <Empty icon="checkCircle" title="Everyone turned it in" />

@@ -4,6 +4,8 @@ import { Alert } from 'react-native';
 
 import { AnnouncementCard } from '@/components/announcement-card';
 import { MultiClassPicker } from '@/components/pickers';
+import { Paged } from '@/components/paged';
+import { HistorySection, splitRecent } from '@/components/history-section';
 import { Button, Caption, Empty, Field, Label, Loading, Screen } from '@/components/ui';
 import { colors } from '@/constants/theme';
 import { useClasses } from '@/hooks/use-classes';
@@ -60,6 +62,18 @@ export default function PostAnnouncement() {
   // Opened from a message notification: that announcement goes first with its messages open.
   const target = params.announcementId ? inClasses.find((a) => a.id === params.announcementId) : undefined;
   const announcements = target ? [target, ...inClasses.filter((a) => a.id !== target.id)] : inClasses;
+  // The last 7 days on top (always the newest, and the one from a notification); older ones in History.
+  const { top, old } = splitRecent(announcements, target?.id);
+  const cardOf = (announcement: (typeof announcements)[number], open: boolean) => (
+    <AnnouncementCard
+      key={announcement.id}
+      a={announcement}
+      colored
+      classLabel={announcement.class ? label(announcement.class) : undefined}
+      fallbackName={fullName || 'You'}
+      discussionInitiallyOpen={open}
+    />
+  );
 
   return (
     <Screen
@@ -81,15 +95,10 @@ export default function PostAnnouncement() {
       {announcements.length ? (
         <>
           <Label>{classIds.length > 1 ? 'Announcements in the selected sections · Messages' : 'Class announcements · Messages'}</Label>
-          {announcements.map((announcement, index) => (
-            <AnnouncementCard
-              key={announcement.id}
-              a={announcement}
-              classLabel={announcement.class ? label(announcement.class) : undefined}
-              fallbackName={fullName || 'You'}
-              discussionInitiallyOpen={target ? announcement.id === target.id : index === 0}
-            />
-          ))}
+          <Paged items={top} noun="announcements" render={(announcement, index) => cardOf(announcement, target ? announcement.id === target.id : index === 0)} />
+          <HistorySection count={old.length} hint="Announcements older than a week">
+            <Paged items={old} noun="announcements" render={(announcement) => cardOf(announcement, false)} />
+          </HistorySection>
         </>
       ) : classIds.length && feed ? (
         <Empty

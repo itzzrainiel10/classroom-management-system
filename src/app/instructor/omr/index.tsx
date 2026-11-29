@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Paged } from '@/components/paged';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -185,7 +186,7 @@ export default function OmrScanner() {
           <Label>Results for this exam</Label>
           {!scans ? <Loading /> : null}
           {scans && !scans.length ? <Caption>No scans yet. Scanner uploads from the website appear here too.</Caption> : null}
-          {scans?.map((s) => {
+          <Paged items={scans ?? []} noun="scans" resetKey={examId} render={(s) => {
             const st = STATUS_LABEL[s.status];
             const open = s.status === 'needs_review' || s.status === 'ready' || s.status === 'finalized';
             return (
@@ -209,7 +210,7 @@ export default function OmrScanner() {
                 </Card>
               </Pressable>
             );
-          })}
+          }} />
         </>
       ) : null}
     </Screen>

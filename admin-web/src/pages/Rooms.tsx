@@ -1,9 +1,25 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Icon } from '../components/icons';
+import { Pager, usePaged } from '../components/pager';
 import { useWorkspace } from '../layouts/AdminLayout';
 import { ActionIconButton, CardHead, Confirm, Empty, ErrorNote, Field, Modal, PageHeader } from '../components/ui';
 import { ROOM_TYPES, deleteRoom, saveRoom, type Room, type RoomType } from '../services/data';
+
+/** One kind of room (lecture rooms or laboratories), 10 per page. */
+function RoomGroup({ plural, list, children }: { plural: string; list: Room[]; children: (r: Room) => ReactNode }) {
+  const { shown, paging } = usePaged(list);
+  return (
+    <div className="list">
+      <div className="list-group">
+        {plural} <span>({list.length})</span>
+      </div>
+      {!list.length ? <div className="list-item"><small>No {plural.toLowerCase()} yet.</small></div> : null}
+      {shown.map(children)}
+      {list.length ? <Pager paging={paging} noun={plural.toLowerCase()} /> : null}
+    </div>
+  );
+}
 
 /** Rooms tab of Subjects & Rooms — lecture rooms and laboratories that classes are scheduled in. */
 export default function Rooms({ embedded = false }: { embedded?: boolean } = {}) {
@@ -29,12 +45,8 @@ export default function Rooms({ embedded = false }: { embedded?: boolean } = {})
           ROOM_TYPES.map((t) => {
             const list = w.rooms.filter((r) => (r.room_type ?? 'lecture') === t.value);
             return (
-          <div key={t.value} className="list">
-            <div className="list-group">
-              {t.plural} <span>({list.length})</span>
-            </div>
-            {!list.length ? <div className="list-item"><small>No {t.plural.toLowerCase()} yet.</small></div> : null}
-            {list.map((r) => (
+          <RoomGroup key={t.value} plural={t.plural} list={list}>
+            {(r) => (
               <div key={r.id} className="list-item">
                 <span className={`ic${r.room_type === 'laboratory' ? ' gold' : ''}`}>
                   <Icon name={r.room_type === 'laboratory' ? 'clipboard' : 'home'} size={16} />
@@ -48,8 +60,8 @@ export default function Rooms({ embedded = false }: { embedded?: boolean } = {})
                 <ActionIconButton action="edit" label={`Edit ${r.name}`} onClick={() => setEdit(r)} />
                 <ActionIconButton action="delete" label={`Delete ${r.name}`} onClick={() => setDel(r)} />
               </div>
-            ))}
-          </div>
+            )}
+          </RoomGroup>
             );
           })
         ) : (

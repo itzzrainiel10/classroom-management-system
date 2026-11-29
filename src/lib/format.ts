@@ -1,6 +1,9 @@
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 export const DAY_SHORT = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
 
+/** Orders section names by program, then year, then section: BSIT 1-1, BSIT 1-2, BSIT 2-1 … BSIT 4-3. */
+export const compareSections = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
+
 export function dayName(dayOfWeek: number) {
   return DAYS[(dayOfWeek - 1 + 7) % 7] ?? '';
 }

@@ -1,9 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Caption, Card, Empty, H2, Label, Row } from '@/components/ui';
-import { colors, getA11y, radius, themed } from '@/constants/theme';
+import { accentFor, colors, getA11y, onAccent, radius, shadow, themed } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
 import { fetchMyTimetable, type OfficialClass, type Term } from '@/lib/data';
 import { DAY_SHORT, DAYS, fmtTime } from '@/lib/format';
@@ -238,77 +238,115 @@ export function WeekPlanner({
   );
 }
 
+const minutesOf = (t: string) => {
+  const [h, m] = t.split(':').map(Number);
+  return h * 60 + (m || 0);
+};
+const fmtDuration = (mins: number) => {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h && m ? `${h}h ${m}m` : h ? `${h}h` : `${m}m`;
+};
+
 /**
- * Compact weekly timetable as a table (like the admin website).
- * Instructor: Section · Day · Time · Subject · Room, grouped by section.
- * Student:    Day · Time · Subject · Room · Instructor, grouped by day (it is always their own section).
+ * The weekly timetable ("Every week"): one card per day (badge, day name, number of classes and
+ * hours), then each class on a timeline: time on the left, the subject in its own colour on the right
+ * with the room and the section (instructor) or the instructor (student). Fits any phone width.
  */
 export function ScheduleTable({ classes, emptyBody, viewer = 'instructor' }: { classes: OfficialClass[]; emptyBody: string; viewer?: 'student' | 'instructor' }) {
-  // Narrowest the table can be and still read well (wider with bigger text). On smaller screens it
-  // keeps that width and scrolls sideways instead of squeezing the columns.
-  const { contentWidth } = useLayout();
-  const minTable = Math.round(340 * getA11y().scale);
-  const scroll = contentWidth < minTable;
+  const { compact } = useLayout();
   if (!classes.length) return <Empty icon="calendar-outline" title="No official classes yet" body={emptyBody} />;
   const student = viewer === 'student';
-  const rows = [...classes].sort((a, b) =>
-    student
-      ? a.day_of_week - b.day_of_week || a.start_time.localeCompare(b.start_time)
-      : a.section_name.localeCompare(b.section_name) || a.day_of_week - b.day_of_week || a.start_time.localeCompare(b.start_time),
-  );
-  const short = (t: string) => fmtTime(t).replace(' AM', 'a').replace(' PM', 'p');
-  let group = -1;
-  const table = (
-    <View style={[styles.table, scroll && { width: minTable }]}>
-      <View style={[styles.tr, styles.thead]}>
-        {student ? null : <Text style={[styles.th, styles.cSec]}>Section</Text>}
-        <Text style={[styles.th, styles.cDay]}>Day</Text>
-        <Text style={[styles.th, styles.cTime]}>Time</Text>
-        <Text style={[styles.th, styles.cSubj]}>Subject</Text>
-        <Text style={[styles.th, styles.cRoom]}>Room</Text>
-        {student ? <Text style={[styles.th, styles.cSec]}>Instructor</Text> : null}
+  const todayDow = ((new Date().getDay() + 6) % 7) + 1; // Monday = 1
+  const byDay = DAYS.map((day, i) => {
+    const rows = classes
+      .filter((c) => c.day_of_week === i + 1)
+      .sort((x, y) => x.start_time.localeCompare(y.start_time) || x.section_name.localeCompare(y.section_name));
+    const mins = rows.reduce((n, c) => n + minutesOf(c.end_time) - minutesOf(c.start_time), 0);
+    return { day, short: DAY_SHORT[i], dow: i + 1, rows, mins };
+  }).filter((d) => d.rows.length);
+  const subjects = new Set(classes.map((c) => c.subject_code)).size;
+  const weekMins = byDay.reduce((n, d) => n + d.mins, 0);
+
+  return (
+    <View style={styles.week}>
+      <View style={styles.weekHead}>
+        <Ionicons name="repeat" size={16} color={colors.primary} />
+        <Text style={styles.weekHeadText}>
+          {byDay.length} {byDay.length === 1 ? 'day' : 'days'} · {subjects} {subjects === 1 ? 'subject' : 'subjects'} · {fmtDuration(weekMins)} a week
+        </Text>
       </View>
-      {rows.map((c, i) => {
-        const newSection = !student && (i === 0 || rows[i - 1].section_name !== c.section_name);
-        const newDay = i === 0 || newSection || rows[i - 1].day_of_week !== c.day_of_week;
-        const newGroup = student ? newDay : newSection;
-        if (newGroup) group++;
+
+      {byDay.map(({ day, short, dow, rows, mins }) => {
+        const isToday = dow === todayDow;
         return (
-          <View key={c.id} style={[styles.tr, newGroup && i > 0 && styles.dayBreak, group % 2 === 1 && { backgroundColor: colors.rowAlt }]}>
-            {student ? null : (
-              <Text style={[styles.td, styles.cSec, { fontWeight: '700', color: colors.text }]} numberOfLines={2}>
-                {newSection ? c.section_name : ''}
-              </Text>
-            )}
-            <Text style={[styles.td, styles.cDay, student && { fontWeight: '700', color: colors.text }]}>{newDay ? DAY_SHORT[c.day_of_week - 1] : ''}</Text>
-            <Text style={[styles.td, styles.cTime]}>
-              {short(c.start_time)}–{short(c.end_time)}
-            </Text>
-            <View style={styles.cSubj}>
-              <Text style={[styles.td, { fontWeight: '700', color: colors.text }]}>{c.subject_code}</Text>
-              <Text style={styles.tdSmall} numberOfLines={1}>
-                {c.subject_name}
-              </Text>
+          <View key={day} style={[styles.dayCard, isToday && styles.dayCardToday]}>
+            <View style={styles.dayHead} accessibilityRole="header" accessibilityLabel={`${day}${isToday ? ', today' : ''}, ${rows.length} ${rows.length === 1 ? 'class' : 'classes'}`}>
+              <View style={[styles.dayBadge, isToday && styles.dayBadgeToday]}>
+                <Text style={[styles.dayBadgeText, isToday && { color: colors.onPrimary }]}>{short}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.dayTitle}>{day}</Text>
+                <Text style={styles.daySub}>
+                  {rows.length} {rows.length === 1 ? 'class' : 'classes'} · {fmtDuration(mins)}
+                </Text>
+              </View>
+              {isToday ? (
+                <View style={styles.todayPill}>
+                  <Text style={styles.todayPillText}>TODAY</Text>
+                </View>
+              ) : null}
             </View>
-            <Text style={[styles.td, styles.cRoom]} numberOfLines={2}>
-              {c.room}
-            </Text>
-            {student ? (
-              <Text style={[styles.td, styles.cSec]} numberOfLines={2}>
-                {c.instructor_name}
-              </Text>
-            ) : null}
+
+            {rows.map((c, i) => {
+              const accent = accentFor(c.subject_code);
+              const last = i === rows.length - 1;
+              return (
+                <View
+                  key={c.id}
+                  style={styles.slot}
+                  accessible
+                  accessibilityLabel={`${fmtTime(c.start_time)} to ${fmtTime(c.end_time)}, ${c.subject_code} ${c.subject_name}, room ${c.room || 'not set'}, ${student ? c.instructor_name : 'section ' + c.section_name}`}>
+                  <View style={[styles.time, compact && styles.timeCompact]}>
+                    <Text style={styles.timeStart}>{fmtTime(c.start_time)}</Text>
+                    <Text style={styles.timeEnd}>{fmtTime(c.end_time)}</Text>
+                    <Text style={styles.timeLen}>{fmtDuration(minutesOf(c.end_time) - minutesOf(c.start_time))}</Text>
+                  </View>
+
+                  <View style={styles.rail}>
+                    <View style={[styles.railDot, { borderColor: accent }]} />
+                    {!last ? <View style={styles.railLine} /> : null}
+                  </View>
+
+                  <View style={[styles.subject, { borderLeftColor: accent }, !last && { marginBottom: 10 }]}>
+                    <View style={[styles.codePill, { backgroundColor: accent }]}>
+                      <Text style={[styles.codePillText, { color: onAccent() }]}>{c.subject_code}</Text>
+                    </View>
+                    <Text style={styles.subjectName} numberOfLines={2}>
+                      {c.subject_name}
+                    </Text>
+                    <View style={styles.metaRow}>
+                      <View style={styles.meta}>
+                        <Ionicons name="location-outline" size={13} color={colors.textSoft} />
+                        <Text style={styles.metaText} numberOfLines={1}>
+                          {c.room || 'No room yet'}
+                        </Text>
+                      </View>
+                      <View style={styles.meta}>
+                        <Ionicons name={student ? 'person-outline' : 'people-outline'} size={13} color={colors.textSoft} />
+                        <Text style={styles.metaText} numberOfLines={1}>
+                          {student ? c.instructor_name : `Section ${c.section_name}`}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                </View>
+              );
+            })}
           </View>
         );
       })}
     </View>
-  );
-  return scroll ? (
-    <ScrollView horizontal showsHorizontalScrollIndicator nestedScrollEnabled accessibilityHint="Scroll sideways to see every column">
-      {table}
-    </ScrollView>
-  ) : (
-    table
   );
 }
 
@@ -338,17 +376,35 @@ const styles = themed(() => {
   dayName: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5, color: colors.muted },
   dayNum: { fontSize: 16, fontWeight: '800', color: colors.text },
   dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.primary },
-  table: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.tableLine, borderRadius: 6, overflow: 'hidden' },
-  tr: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, paddingVertical: 7, gap: 4 },
-  thead: { backgroundColor: colors.primary, borderBottomWidth: 1, borderBottomColor: colors.primary, paddingVertical: 6 },
-  dayBreak: { borderTopWidth: 1, borderTopColor: colors.line },
-  th: { fontSize: 10.5, fontWeight: '700', color: colors.onPrimary },
-  td: { fontSize: 11, color: colors.textSoft },
-  tdSmall: { fontSize: 10, color: colors.muted },
-  cDay: { width: 30 * s },
-  cTime: { width: 66 * s },
-  cSubj: { flex: 1.3 },
-  cSec: { flex: 1 },
-  cRoom: { flex: 1 },
+  week: { gap: 12 },
+  weekHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 9, borderRadius: radius.md, backgroundColor: colors.primarySoft },
+  weekHeadText: { flex: 1, color: colors.primary, fontSize: 13, fontWeight: '700' },
+  dayCard: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, padding: 14, gap: 12, ...shadow.sm },
+  dayCardToday: { borderWidth: 1.5, borderColor: colors.primary },
+  dayHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  dayBadge: { width: 46 * s, height: 46 * s, borderRadius: radius.md, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  dayBadgeToday: { backgroundColor: colors.primary },
+  dayBadgeText: { fontSize: 13, fontWeight: '800', letterSpacing: 0.8, color: colors.primary },
+  dayTitle: { fontSize: 16, fontWeight: '800', color: colors.text },
+  daySub: { fontSize: 12.5, color: colors.textSoft, marginTop: 1 },
+  todayPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.gold },
+  todayPillText: { fontSize: 10.5, fontWeight: '800', letterSpacing: 1, color: '#1D2A23' },
+  slot: { flexDirection: 'row', alignItems: 'stretch' },
+  // The time column grows with the text-size setting so times never wrap.
+  time: { width: 64 * s, alignItems: 'flex-end', paddingTop: 2, gap: 1 },
+  timeCompact: { width: 58 * s },
+  timeStart: { fontSize: 13, fontWeight: '800', color: colors.text },
+  timeEnd: { fontSize: 12, color: colors.textSoft },
+  timeLen: { fontSize: 11, fontWeight: '700', color: colors.muted, marginTop: 2 },
+  rail: { width: 22, alignItems: 'center' },
+  railDot: { width: 11, height: 11, borderRadius: 6, borderWidth: 2.5, backgroundColor: colors.card, marginTop: 5 },
+  railLine: { flex: 1, width: 2, backgroundColor: colors.line, marginTop: 3, borderRadius: 1 },
+  subject: { flex: 1, gap: 4, paddingVertical: 10, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.background, borderLeftWidth: 4 },
+  codePill: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill },
+  codePillText: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.4, color: '#FFFFFF' },
+  subjectName: { fontSize: 14.5, fontWeight: '700', color: colors.text, lineHeight: 19 },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 2 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
+  metaText: { fontSize: 12.5, color: colors.textSoft, flexShrink: 1 },
   });
 });

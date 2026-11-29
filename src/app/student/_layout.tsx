@@ -16,9 +16,7 @@ export default function StudentLayout() {
       <Stack.Screen name="announcements" options={{ title: 'Announcements' }} />
       <Stack.Screen name="attendance" options={{ title: 'My attendance' }} />
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
-      <Stack.Screen name="semesters" options={{ title: 'My Semesters' }} />
       <Stack.Screen name="renew" options={{ title: 'Renew Enrollment' }} />
-      <Stack.Screen name="semester/[id]" options={{ title: 'Semester records' }} />
     </Stack>
   );
 }

@@ -1,7 +1,8 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { Paged } from '@/components/paged';
 import { ActivityQuestions } from '@/components/activity-questions';
 import { FileChip, openSubmissionFile } from '@/components/submission-panel';
 import { Button, Caption, Card, Empty, H1, Label, Loading, OfflineNote, Pill, Row, Screen, Segmented, Stat } from '@/components/ui';
@@ -40,6 +41,21 @@ export default function AssignmentSubmissions() {
         <H1>{assignment.title}</H1>
         <Caption>Due {fmtDateTime(assignment.due_at)}</Caption>
       </View>
+      {/* After the deadline students can no longer turn in; moving the deadline later reopens it. */}
+      {assignment.due_at && Date.now() > new Date(assignment.due_at).getTime() ? (
+        <Card tone="gold" style={{ gap: 10 }}>
+          <Row style={{ alignItems: 'flex-start' }}>
+            <Pill label="Closed" tone="red" icon="lock-closed" />
+            <Caption style={{ flex: 1, color: colors.text }}>The deadline has passed, so students can no longer turn in or change their work.</Caption>
+          </Row>
+          <Button title="Reopen · change deadline" icon="lock-open-outline" small onPress={() => router.push({ pathname: '/instructor/assignment', params: { id: assignment.id } })} />
+        </Card>
+      ) : (
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Pill label="Open for submissions" tone="green" icon="lock-open" />
+          <Button title="Change deadline" icon="calendar-outline" variant="ghost" small onPress={() => router.push({ pathname: '/instructor/assignment', params: { id: assignment.id } })} />
+        </Row>
+      )}
       <Row style={{ gap: 10 }}>
         <Stat label="Turned in" value={`${subs.length}/${students.length}`} />
         <Stat label="Late" value={String(late)} />
@@ -55,13 +71,13 @@ export default function AssignmentSubmissions() {
       />
       {tab === 'in' ? (
         subs.length ? (
-          subs.map((s) => <SubmissionCard key={s.id} s={s} onSaved={refresh} />)
+          <Paged items={subs} noun="submissions" render={(s) => <SubmissionCard key={s.id} s={s} onSaved={refresh} />} />
         ) : (
           <Empty icon="cloud-upload-outline" title="Nothing turned in yet" body="Students turn in their work from the app. You get a notification for each one." />
         )
       ) : missing.length ? (
         <Card style={{ gap: 6 }}>
-          {missing.map((s) => (
+          <Paged items={missing} noun="students" render={(s) => (
             <Row key={s.id} style={{ justifyContent: 'space-between' }}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.name}>{s.full_name || s.email}</Text>
@@ -69,7 +85,7 @@ export default function AssignmentSubmissions() {
               </View>
               <Pill label={assignment.due_at && Date.now() > new Date(assignment.due_at).getTime() ? 'Missing' : 'Not yet'} tone={assignment.due_at && Date.now() > new Date(assignment.due_at).getTime() ? 'red' : 'muted'} />
             </Row>
-          ))}
+          )} />
         </Card>
       ) : (
         <Empty icon="checkmark-done-outline" title="Everyone turned it in" body="All enrolled students submitted their work." />

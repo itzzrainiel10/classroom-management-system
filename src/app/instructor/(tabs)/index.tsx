@@ -16,7 +16,7 @@ import { useRemote } from '@/hooks/use-remote';
 import { fetchSchedules } from '@/lib/data';
 import { mergeSchedules } from './schedule';
 import { useAuth } from '@/lib/auth';
-import { firstName, fmtToday, greetingFor } from '@/lib/format';
+import { compareSections, firstName, fmtToday, greetingFor } from '@/lib/format';
 
 export default function InstructorHome() {
   const { fullName, loginProvider } = useAuth();
@@ -28,7 +28,8 @@ export default function InstructorHome() {
   const timetable = useTimetable();
   const official = termPhase(timetable.data?.term) === 'ended' ? [] : (timetable.data?.classes ?? []);
   const subjects = new Set(official.map((c) => c.subject_code)).size;
-  const sections = [...new Set(official.map((c) => c.section_name))];
+  // 1st year first: BSIT 1-1, BSIT 1-2, BSIT 2-1 … BSIT 4-3.
+  const sections = [...new Set(official.map((c) => c.section_name))].sort(compareSections);
   // Same count as the website: every class time on the official schedule plus extra meetings added here.
   const extra = useRemote('schedules', fetchSchedules, mergeSchedules).data ?? [];
   const classCount = official.length + extra.length;
@@ -99,7 +100,6 @@ export default function InstructorHome() {
           ) : (
             <Text style={{ color: colors.textSoft, fontSize: 13 }}>No official classes assigned yet. Your administrator assigns subjects and sections.</Text>
           )}
-          <MenuRow icon="calendar" title="Teaching schedule" body="Subjects, sections, rooms and times." onPress={() => router.push('/instructor/schedule')} />
         </Card>
 
         <Label>Quick access</Label>
@@ -108,11 +108,7 @@ export default function InstructorHome() {
           <MenuRow icon="document-attach" title="Post Activities" body="Share the next learning activity, with a deadline." onPress={() => router.push('/instructor/assignment')} />
           <MessagesRow />
           <MenuRow icon="megaphone" title="Announcements" body="Post official announcements to your classes." onPress={() => router.push('/instructor/announcement')} />
-          <MenuRow icon="archive" title="Previous Semesters" body="Classes, grades and attendance you handled before." onPress={() => router.push('/instructor/semesters')} />
-          <MenuRow icon="calendar" title="Class Schedule" body="Plan your week of teaching." onPress={() => router.push('/instructor/schedule')} />
           <MenuRow icon="checkmark-done" title="Attendance" body="Mark students present or absent." onPress={() => router.push('/instructor/attendance')} />
-          <MenuRow icon="bar-chart" title="Monitor Results" body="Review scores and completion." onPress={() => router.push('/instructor/results')} />
-          <MenuRow icon="people" title="Manage classes" body="Students, activities & settings." onPress={() => router.push('/instructor/classes')} />
           <MenuRow icon="scan" title="OMR Scanner" body="Grade paper answer sheets with the camera." onPress={() => router.push('/instructor/omr')} />
         </View>
           </>

@@ -393,6 +393,11 @@ a.list-item:hover, button.list-item:hover { background: var(--hover-bg); }
 .post-entry { border-bottom: 1px solid var(--line); }
 .post-entry:last-child { border-bottom: 0; }
 .post-entry > .list-item { border-bottom: 0; }
+/* Posted activities / announcements: full title (wraps), status badge, actions on their own row. */
+.post-head { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+.list-item b.post-title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; flex: 1 1 180px; min-width: 0; }
+.post-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.post-actions .post-delete { margin-left: auto; }
 .announcement-chat { margin: 0 20px 14px 66px; padding: 14px; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line); background: var(--bg); }
 .announcement-chat-head, .announcement-chat-message header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .announcement-chat-head b, .announcement-chat-message header b { color: var(--primary); font-size: calc(12.5px * var(--text-scale)); }
@@ -667,7 +672,8 @@ a.list-item:hover, button.list-item:hover { background: var(--hover-bg); }
 /* Assignment attachments */
 .attach-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .attach-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 6px 4px 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--bg); font-size: calc(12.5px * var(--text-scale)); font-weight: 500; color: var(--text); }
-.attach-chip small { color: var(--muted); font-size: calc(11.5px * var(--text-scale)); }
+.attach-chip small { color: var(--muted); font-size: calc(11.5px * var(--text-scale)); white-space: nowrap; flex-shrink: 0; }
+.attach-chip .attach-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attach-chip button { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .attach-chip button:hover { background: var(--danger-soft); color: var(--danger); }
 button.attach-chip.link-chip { cursor: pointer; padding-right: 10px; }

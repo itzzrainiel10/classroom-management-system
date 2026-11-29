@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { Alert, Pressable, TextInput, View } from 'react-native';
 
 import { AnnouncementCard } from '@/components/announcement-card';
+import { classColor } from '@/components/class-color';
+import { Paged } from '@/components/paged';
+import { HistorySection, isPastDue, splitRecent } from '@/components/history-section';
 import { Body, Button, Caption, Card, Empty, Field, H1, H2, Label, ListCard, ListItem, Loading, OfflineNote, Pill, QuizStatusPill, Row, Screen, Segmented } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
@@ -122,13 +125,12 @@ export default function ManageClass() {
           {students.length === 0 ? (
             <Empty icon="people-outline" title={search ? 'No match' : 'No students yet'} body="Add students by their CvSU email. They’ll see this class once they log in with that email." />
           ) : (
-            <ListCard>
-              {students.map((s, i) => (
+            <Paged items={students} noun="students" resetKey={search} wrap={(c) => <ListCard>{c}</ListCard>} render={(s, _i, last) => (
                 <ListItem
                   key={s.id}
                   title={s.full_name || s.email}
                   subtitle={s.full_name ? s.email : undefined}
-                  last={i === students.length - 1}
+                  last={last}
                   right={
                     <Row style={{ gap: 10 }}>
                       <Pill label={s._pending ? 'Waiting' : 'Active'} tone={s._pending ? 'gold' : 'green'} />
@@ -153,8 +155,7 @@ export default function ManageClass() {
                     </Row>
                   }
                 />
-              ))}
-            </ListCard>
+              )} />
           )}
         </>
       ) : null}
@@ -167,26 +168,30 @@ export default function ManageClass() {
           </Row>
           <Label>Quizzes</Label>
           {data.quizzes.length ? (
-            <ListCard>
-              {data.quizzes.map((q, i) => (
+            <Paged items={data.quizzes} noun="quizzes" wrap={(c) => <ListCard>{c}</ListCard>} render={(q, _i, last) => (
                 <ListItem
                   key={q.id}
                   icon="create-outline"
                   title={q.title}
                   subtitle={`${q.questions} questions · ${q.submitted} of ${data.students.length} submitted · Due ${fmtDate(q.due_at)}`}
                   right={<QuizStatusPill status={q.status} kind={q.kind} />}
-                  last={i === data.quizzes.length - 1}
+                  last={last}
+                  accent={classColor(cls.code)}
                   onPress={() => router.push(`/instructor/quiz/${q.id}`)}
                 />
-              ))}
-            </ListCard>
+              )} />
           ) : (
             <Caption>No quizzes yet.</Caption>
           )}
           <Label>Activities</Label>
           {data.assignments.length ? (
-            <ListCard>
-              {data.assignments.map((a, i) => (
+            <>
+            {/* Open activities here; closed ones (deadline passed) in History below. */}
+            {(() => {
+              const open = data.assignments.filter((a) => !isPastDue(a.due_at));
+              const closed = data.assignments.filter((a) => isPastDue(a.due_at)).sort((a, b) => (b.due_at ?? '').localeCompare(a.due_at ?? ''));
+              const listOf = (items: typeof data.assignments) => (
+            <Paged items={items} noun="activities" wrap={(c) => <ListCard>{c}</ListCard>} render={(a, _i, last) => (
                 <ListItem
                   key={a.id}
                   icon="document-attach-outline"
@@ -198,10 +203,21 @@ export default function ManageClass() {
                     </Pressable>
                   }
                   onPress={() => router.push({ pathname: '/instructor/submissions/[id]', params: { id: a.id } })}
-                  last={i === data.assignments.length - 1}
+                  last={last}
+                  accent={classColor(cls.code)}
                 />
-              ))}
-            </ListCard>
+              )} />
+              );
+              return (
+                <>
+                  {open.length ? listOf(open) : <Caption>No open activities. Closed ones are in History.</Caption>}
+                  <HistorySection count={closed.length} hint="Closed activities · tap one for its submissions">
+                    {listOf(closed)}
+                  </HistorySection>
+                </>
+              );
+            })()}
+            </>
           ) : (
             <Caption>No activities yet.</Caption>
           )}
@@ -212,9 +228,21 @@ export default function ManageClass() {
         <>
           <Label>Announcements · {cls.section}</Label>
           {data.announcements.length ? (
-            data.announcements.map((a, index) => (
-              <AnnouncementCard key={a.id} a={{ ...a, class: a.class ?? { code: cls.code, title: cls.title, section: cls.section } }} classLabel={[cls.code, cls.section].filter(Boolean).join(' · ')} fallbackName={fullName || 'You'} discussionInitiallyOpen={index === 0} />
-            ))
+            (() => {
+              // The last 7 days on top (always the newest); older ones in History.
+              const { top, old } = splitRecent([...data.announcements].sort((x, y) => y.created_at.localeCompare(x.created_at)));
+              const cardOf = (a: (typeof top)[number], index: number) => (
+                <AnnouncementCard key={a.id} a={{ ...a, class: a.class ?? { code: cls.code, title: cls.title, section: cls.section } }} classLabel={[cls.code, cls.section].filter(Boolean).join(' · ')} fallbackName={fullName || 'You'} discussionInitiallyOpen={index === 0} />
+              );
+              return (
+                <>
+                  <Paged items={top} noun="announcements" render={(a, i) => cardOf(a, i)} />
+                  <HistorySection count={old.length} hint="Announcements older than a week">
+                    <Paged items={old} noun="announcements" render={(a) => cardOf(a, -1)} />
+                  </HistorySection>
+                </>
+              );
+            })()
           ) : (
             <Empty icon="megaphone-outline" title="No announcements yet" body="Announcements posted for this section will appear here." />
           )}
