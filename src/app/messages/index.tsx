@@ -5,6 +5,7 @@ import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
 import { Avatar } from '@/components/avatar';
+import { MenuSheet } from '@/components/menu-sheet';
 import { Caption, Empty, Label, Loading, OfflineNote, Screen, Segmented } from '@/components/ui';
 import { colors, radius, themed } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
@@ -31,10 +32,12 @@ export default function Conversations() {
   }, [q]);
 
   const term = q.trim().toLowerCase();
+  // A conversation shows up once someone has written in it.
   const list = (data ?? [])
+    .filter((c) => !!c.last_message_at)
     .filter((c) => (tab === 'archived' ? c.archived : !c.archived))
     .filter((c) => !term || `${c.other_name} ${c.class_label} ${c.classes.map((x) => x.code).join(' ')} ${c.last_message_preview}`.toLowerCase().includes(term));
-  const archivedCount = (data ?? []).filter((c) => c.archived).length;
+  const archivedCount = (data ?? []).filter((c) => c.archived && !!c.last_message_at).length;
   const byId = new Map((data ?? []).map((c) => [c.id, c]));
 
   return (
@@ -120,6 +123,7 @@ export default function Conversations() {
 /** Swipe left for Archive / Delete. */
 function Row({ c, me, onChanged }: { c: Conversation; me: string | null; onChanged: () => void }) {
   const swipe = useRef<SwipeableMethods>(null);
+  const [dots, setDots] = useState(false);
   const remove = () =>
     Alert.alert(`Delete the conversation with ${c.other_name}?`, 'It is removed for you only. They keep their copy, and new messages will appear here again.', [
       { text: 'Cancel', style: 'cancel', onPress: () => swipe.current?.close() },
@@ -164,12 +168,21 @@ function Row({ c, me, onChanged }: { c: Conversation; me: string | null; onChang
           </Pressable>
         </View>
       )}>
-      <RowBody c={c} me={me} />
+      <RowBody c={c} me={me} onMore={() => setDots(true)} />
+      <MenuSheet
+        visible={dots}
+        title={c.other_name}
+        onClose={() => setDots(false)}
+        items={[
+          { label: c.archived ? 'Unarchive' : 'Archive', icon: c.archived ? 'arrow-undo-outline' : 'archive-outline', onPress: () => void archive() },
+          { label: 'Delete conversation', icon: 'trash-outline', danger: true, onPress: remove },
+        ]}
+      />
     </Swipeable>
   );
 }
 
-function RowBody({ c, me }: { c: Conversation; me: string | null }) {
+function RowBody({ c, me, onMore }: { c: Conversation; me: string | null; onMore: () => void }) {
   const unread = c.unread > 0;
   const subject = c.class_label || c.classes[0]?.code || '';
   return (
@@ -185,6 +198,9 @@ function RowBody({ c, me }: { c: Conversation; me: string | null }) {
             {c.other_name}
           </Text>
           <Text style={styles.time}>{shortTime(c.last_message_at ?? c.created_at)}</Text>
+          <Pressable onPress={onMore} hitSlop={10} accessibilityLabel={`More for ${c.other_name}: archive or delete`}>
+            <Ionicons name="ellipsis-vertical" size={18} color={colors.muted} />
+          </Pressable>
         </View>
         <Caption numberOfLines={1}>
           {roleLabel(c)}

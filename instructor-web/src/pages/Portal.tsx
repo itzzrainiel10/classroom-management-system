@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { Icon } from '../components/icons';
 import { useInstructor } from '../layouts/InstructorLayout';
@@ -7,7 +7,7 @@ import { CardHead, Empty, ErrorNote, Field, PageHeader, Tile } from '../componen
 import { useAuth } from '../services/auth';
 import { DAYS } from '../services/common';
 import { fmtClock, fmtDate, fmtDateTime, fmtNum, fmtToday, greeting, minutesOf, semesterRange } from '../services/format';
-import { changeMyPassword, hours, markNotificationsRead, noticeLink, updateMyName, type MyClass } from '../services/instructor';
+import { changeMyPassword, hours, markNotificationRead, markNotificationsRead, noticeLink, updateMyName, type MyClass } from '../services/instructor';
 import { useData } from '../hooks/useData';
 import { fetchMyClassesWithCounts } from '../services/teaching';
 
@@ -163,7 +163,7 @@ export function InstructorDashboard() {
         <Tile icon="book" label="Assigned subjects" value={fmtNum(subjects)} sub="This term" to="/subjects" />
         <Tile icon="users" label="Assigned sections" value={fmtNum(sections)} sub="This term" to="/sections" />
         <Tile icon="calendar" tone="neutral" label="Classes per week" value={fmtNum(d.schedule.length)} sub={`${hours(d.schedule)} teaching hours`} to="/schedule" />
-        <Tile icon="clock" tone="ok" label="Classes today" value={fmtNum(today.length)} sub={today.length ? `First at ${fmtClock(today[0].start_time)}` : 'Free day'} to="/weekly-schedule" />
+        <Tile icon="clock" tone="ok" label="Classes today" value={fmtNum(today.length)} sub={today.length ? `First at ${fmtClock(today[0].start_time)}` : 'Free day'} to="/schedule?view=week" />
       </div>
 
       <div className="grid grid-2-even">
@@ -172,7 +172,7 @@ export function InstructorDashboard() {
             title="Today’s classes"
             sub={fmtToday()}
             right={
-              <Link to="/weekly-schedule" className="btn btn-ghost btn-sm">
+              <Link to="/schedule?view=week" className="btn btn-ghost btn-sm">
                 Weekly view
               </Link>
             }
@@ -250,7 +250,7 @@ export function InstructorDashboard() {
           title="This week at a glance"
           sub={termLine(d.term)}
           right={
-            <Link to="/weekly-schedule" className="btn btn-ghost btn-sm">
+            <Link to="/schedule?view=week" className="btn btn-ghost btn-sm">
               Open timetable
             </Link>
           }
@@ -437,23 +437,44 @@ export function InstructorSections() {
 }
 
 /* ---------- 5. My Teaching Schedule (table) ---------- */
+/** My Teaching Schedule: the list of classes and the weekly grid in one page (?view=week). */
 export function InstructorSchedule() {
   const { d } = useInstructor();
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') === 'week' ? 'week' : 'list';
   const rows = sortClasses(d.schedule);
   return (
     <>
-      <PageHeader title="My Teaching Schedule" subtitle={`${termLine(d.term)} · ${plural(rows.length, 'class', 'classes')} · ${hours(rows)} hours per week`} />
+      <PageHeader
+        title="My Teaching Schedule"
+        subtitle={`${termLine(d.term)} · ${plural(rows.length, 'class', 'classes')} · ${hours(rows)} hours per week`}
+        actions={
+          <div className="view-toggle" role="tablist" aria-label="Schedule view">
+            <button type="button" role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'on' : ''} onClick={() => setParams({}, { replace: true })}>
+              <Icon name="menu" size={15} /> List
+            </button>
+            <button type="button" role="tab" aria-selected={view === 'week'} className={view === 'week' ? 'on' : ''} onClick={() => setParams({ view: 'week' }, { replace: true })}>
+              <Icon name="calendar" size={15} /> Week
+            </button>
+          </div>
+        }
+      />
       <div className="note">
         <Icon name="shield" />
         <div>The official schedule is set by your administrator. You’re notified here and in the mobile app whenever it changes.</div>
       </div>
-      <div className="card">{rows.length ? <SectionScheduleTable rows={rows} /> : <Empty icon="calendar" title="No classes yet" body="When an administrator assigns you to a subject and section, it appears here." />}</div>
+      {view === 'week' ? (
+        <InstructorClassSchedule embedded />
+      ) : (
+        <div className="card">{rows.length ? <SectionScheduleTable rows={rows} /> : <Empty icon="calendar" title="No classes yet" body="When an administrator assigns you to a subject and section, it appears here." />}</div>
+      )}
     </>
   );
 }
 
 /* ---------- 6. Weekly Schedule (weekly grid with rooms) ---------- */
-export function InstructorClassSchedule() {
+/** The weekly grid with rooms (shown inside My Teaching Schedule → Week). */
+export function InstructorClassSchedule({ embedded = false }: { embedded?: boolean }) {
   const { d } = useInstructor();
   const rows = d.schedule;
   const HOUR_PX = 52;
@@ -463,7 +484,7 @@ export function InstructorClassSchedule() {
   const hrs = Array.from({ length: (end - start) / 60 }, (_, i) => start / 60 + i);
   return (
     <>
-      <PageHeader title="Weekly Schedule" subtitle={`Your week at a glance with classrooms · ${termLine(d.term)}`} />
+      {embedded ? null : <PageHeader title="Weekly Schedule" subtitle={`Your week at a glance with classrooms · ${termLine(d.term)}`} />}
       <div className="card">
         {rows.length ? (
           <div className="table-wrap">
@@ -544,7 +565,7 @@ export function InstructorNotifications() {
               );
               const style = { ...(n.read_at ? {} : { background: 'var(--gold-soft)' }), ...(to ? { color: 'inherit', textDecoration: 'none' } : {}) };
               return to ? (
-                <Link key={n.id} to={to} className="list-item notif-link" style={style}>
+                <Link key={n.id} to={to} className="list-item notif-link" style={style} onClick={() => !n.read_at && void markNotificationRead(n.id).then(refresh).catch(() => {})}>
                   {inner}
                 </Link>
               ) : (

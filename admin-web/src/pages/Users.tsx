@@ -20,21 +20,41 @@ export default function Users({ only }: { only?: 'student' | 'instructor' } = {}
   const [tab, setTab] = useState<Tab>(only ?? 'all');
   useEffect(() => setTab(only ?? 'all'), [only]);
   const [q, setQ] = useState(params.get('q') ?? '');
+  // Students: filter by section ("" = all, "—" = no section). Kept in the address (?section=…).
+  const [section, setSection] = useState(params.get('section') ?? '');
   const [inviting, setInviting] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<(UserRow & { id: string; currentClasses: number }) | null>(null);
   const [deleted, setDeleted] = useState<string | null>(null);
 
-  useEffect(() => setQ(params.get('q') ?? ''), [params]);
+  useEffect(() => {
+    setQ(params.get('q') ?? '');
+    setSection(params.get('section') ?? '');
+  }, [params]);
 
   const all = useMemo(() => userRows(w), [w]);
   const counts = { all: all.length, instructor: all.filter((u) => u.role === 'instructor').length, student: all.filter((u) => u.role === 'student').length };
   const needle = q.trim().toLowerCase();
+  const students = all.filter((u) => u.role === 'student');
+  const sectionsOf = (u: (typeof all)[number]) => (u.section === '—' ? ['—'] : u.section.split(', ').filter(Boolean));
+  const sectionCounts = new Map<string, number>();
+  for (const u of students) for (const sec of sectionsOf(u)) sectionCounts.set(sec, (sectionCounts.get(sec) ?? 0) + 1);
+  // Every section the school has (even empty ones), then any others found on students, A–Z.
+  const sectionOptions = [...new Set([...w.sections.map((x) => x.name), ...[...sectionCounts.keys()].filter((x) => x !== '—')])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const filterBySection = tab === 'student' && !!section;
   const rows = all
     .filter((u) => tab === 'all' || u.role === tab)
+    .filter((u) => !filterBySection || sectionsOf(u).includes(section))
     .filter((u) => !needle || u.name.toLowerCase().includes(needle) || u.email.includes(needle) || u.student_number.toLowerCase().includes(needle))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const { shown, paging } = usePaged(rows, `${tab}|${q}`);
+  const { shown, paging } = usePaged(rows, `${tab}|${q}|${section}`);
+  const chooseSection = (v: string) => {
+    setSection(v);
+    const next = new URLSearchParams(params);
+    if (v) next.set('section', v);
+    else next.delete('section');
+    setParams(next, { replace: true });
+  };
 
   return (
     <>
@@ -65,11 +85,34 @@ export default function Users({ only }: { only?: 'student' | 'instructor' } = {}
               value={q}
               onChange={(e) => {
                 setQ(e.target.value);
-                if (params.get('q')) setParams({}, { replace: true });
+                if (params.get('q')) {
+                  const next = new URLSearchParams(params);
+                  next.delete('q');
+                  setParams(next, { replace: true });
+                }
               }}
               aria-label="Search directory"
             />
           </div>
+          {tab === 'student' ? (
+            <label className="row" style={{ gap: 8, margin: 0 }}>
+              <small style={{ color: 'var(--text-soft)', fontWeight: 600 }}>Section</small>
+              <select className="select" style={{ width: 'auto', minWidth: 180 }} value={section} onChange={(e) => chooseSection(e.target.value)} aria-label="Filter students by section">
+                <option value="">All sections ({fmtNum(students.length)})</option>
+                {sectionOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name} ({fmtNum(sectionCounts.get(name) ?? 0)})
+                  </option>
+                ))}
+                {sectionCounts.get('—') ? <option value="—">No section yet ({fmtNum(sectionCounts.get('—') ?? 0)})</option> : null}
+              </select>
+              {section ? (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => chooseSection('')}>
+                  Clear
+                </button>
+              ) : null}
+            </label>
+          ) : null}
         </div>
         {shown.length ? (
           <div className="table-wrap">

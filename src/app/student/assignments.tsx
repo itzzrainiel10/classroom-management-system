@@ -44,7 +44,6 @@ export default function StudentAssignments() {
             <AttachmentList items={a.attachments ?? []} />
             <Caption style={late ? { color: colors.danger } : undefined}>Due {fmtDateTime(a.due_at)}</Caption>
             <SubmissionPanel assignmentId={a.id} dueAt={a.due_at} submission={work} onChanged={refresh} />
-            <ActivityQuestions activityId={a.id} initiallyOpen={a.id === params.activityId} />
             {work ? null : done ? (
               <Row style={{ justifyContent: 'space-between' }}>
                 <Caption>Marked done {fmtDateTime(done.done_at)}</Caption>
@@ -71,6 +70,8 @@ export default function StudentAssignments() {
                 }}
               />
             )}
+            {/* Chats come after the submission. */}
+            <ActivityQuestions activityId={a.id} initiallyOpen={a.id === params.activityId} />
           </Card>
         );
       })}

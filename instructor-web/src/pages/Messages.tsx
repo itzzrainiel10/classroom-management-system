@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { Icon } from '../components/icons';
-import { Avatar, Empty, ErrorNote, Loading, PageHeader } from '../components/ui';
+import { Avatar, Confirm, Empty, ErrorNote, Loading, PageHeader } from '../components/ui';
 import { useAuth } from '../services/auth';
 import {
   ATTACH_ACCEPT,
@@ -128,10 +128,12 @@ export default function Messages() {
   };
 
   const term = q.trim().toLowerCase();
+  // A conversation shows up once someone has written in it (or while it is open).
   const list = (convs ?? [])
+    .filter((c) => !!c.last_message_at || c.id === openId)
     .filter((c) => (tab === 'archived' ? c.archived : !c.archived))
     .filter((c) => !term || `${c.other_name} ${c.other_email} ${c.other_student_number} ${c.class_label} ${c.classes.map((x) => x.code).join(' ')} ${c.last_message_preview}`.toLowerCase().includes(term));
-  const archivedCount = (convs ?? []).filter((c) => c.archived).length;
+  const archivedCount = (convs ?? []).filter((c) => c.archived && !!c.last_message_at).length;
   const current = convs?.find((c) => c.id === openId) ?? (hidden?.id === openId ? hidden : null);
   const byId = new Map((convs ?? []).map((c) => [c.id, c]));
 
@@ -292,6 +294,7 @@ function Chat({ conv, me, onBack, onChanged }: { conv: Conversation; me: string;
   const [online, setOnline] = useState(false);
   const [typing, setTyping] = useState(false);
   const [info, setInfo] = useState(false);
+  const [dots, setDots] = useState(false);
   /** message id → user id → emoji */
   const [reactions, setReactions] = useState<Record<string, Record<string, string>>>({});
   const [picker, setPicker] = useState<string | null>(null);
@@ -429,15 +432,20 @@ function Chat({ conv, me, onBack, onChanged }: { conv: Conversation; me: string;
       setErr(e instanceof Error ? e.message : String(e));
     }
   };
-  const remove = async (m: Message) => {
-    if (!window.confirm('Delete this message for both of you?')) return;
-    try {
-      const gone = await deleteMessage(m.id);
-      setMessages((cur) => upsert(cur ?? [], gone));
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    }
-  };
+  /** Confirmation dialog (styled like the rest of the portal). */
+  const [ask, setAsk] = useState<{ title: string; body: string; confirmLabel: string; run: () => Promise<void> } | null>(null);
+
+  const remove = (m: Message) =>
+    setAsk({
+      title: 'Delete this message?',
+      body: 'It will be removed for both of you. This can’t be undone.',
+      confirmLabel: 'Delete message',
+      run: async () => {
+        const gone = await deleteMessage(m.id);
+        setMessages((cur) => upsert(cur ?? [], gone));
+        setAsk(null);
+      },
+    });
 
   const addFiles = (list: FileList | null) => {
     if (!list) return;
@@ -460,16 +468,18 @@ function Chat({ conv, me, onBack, onChanged }: { conv: Conversation; me: string;
     }
   };
 
-  const removeConversation = async () => {
-    if (!window.confirm(`Delete the conversation with ${conv.other_name}? It is removed for you only; they keep their copy, and new messages will appear again.`)) return;
-    try {
-      await deleteConversation(conv.id);
-      await onChanged();
-      onBack();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    }
-  };
+  const removeConversation = () =>
+    setAsk({
+      title: `Delete the conversation with ${conv.other_name}?`,
+      body: 'It is removed for you only. They keep their copy, and new messages will appear here again.',
+      confirmLabel: 'Delete conversation',
+      run: async () => {
+        await deleteConversation(conv.id);
+        setAsk(null);
+        await onChanged();
+        onBack();
+      },
+    });
 
   const ordered = useMemo(() => [...(messages ?? [])].reverse(), [messages]);
   const lastMine = messages?.find((m) => m.sender_id === me && !m._status);
@@ -490,12 +500,24 @@ function Chat({ conv, me, onBack, onChanged }: { conv: Conversation; me: string;
             <small>{typing ? 'typing…' : online ? 'Online' : [conv.other_role === 'student' ? 'Student' : 'Instructor', conv.class_label].filter(Boolean).join(' · ')}</small>
           </span>
         </button>
-        <button className="btn btn-secondary btn-sm" onClick={() => void archive()}>
-          {conv.archived ? 'Unarchive' : 'Archive'}
-        </button>
-        <button className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => void removeConversation()} aria-label="Delete conversation" title="Delete conversation (for you only)">
-          <Icon name="trash" size={14} /> Delete
-        </button>
+        <div className="dm-dots">
+          <button className="btn btn-ghost btn-sm" onClick={() => setDots((v) => !v)} aria-haspopup="menu" aria-expanded={dots} aria-label="More: archive or delete" title="More">
+            ⋮
+          </button>
+          {dots ? (
+            <div className="dropdown dm-dots-menu" role="menu" onMouseLeave={() => setDots(false)}>
+              <button role="menuitem" onClick={() => { setDots(false); setInfo(true); }}>
+                <Icon name="user" size={14} /> Details
+              </button>
+              <button role="menuitem" onClick={() => { setDots(false); void archive(); }}>
+                <Icon name="download" size={14} /> {conv.archived ? 'Unarchive' : 'Archive'}
+              </button>
+              <button role="menuitem" className="danger" onClick={() => { setDots(false); void removeConversation(); }}>
+                <Icon name="trash" size={14} /> Delete conversation
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
       {info ? (
         <div className="dm-info">
@@ -639,6 +661,7 @@ function Chat({ conv, me, onBack, onChanged }: { conv: Conversation; me: string;
       ) : (
         <div className="dm-closed muted">You no longer share an active class with {conv.other_name}, so new messages can’t be sent. The history stays here.</div>
       )}
+      {ask ? <Confirm title={ask.title} body={ask.body} confirmLabel={ask.confirmLabel} danger onClose={() => setAsk(null)} onConfirm={ask.run} /> : null}
     </>
   );
 }

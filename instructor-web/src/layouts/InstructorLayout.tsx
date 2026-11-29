@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../services/auth';
 import { useData } from '../hooks/useData';
-import { fetchInstructorData, markNotificationsRead, noticeLink, type InstructorData } from '../services/instructor';
+import { fetchInstructorData, markNotificationRead, markNotificationsRead, noticeLink, type InstructorData } from '../services/instructor';
 import { useUnreadMessages } from '../services/messages';
 import { fmtDateTime } from '../services/format';
 import { Icon, type IconName } from '../components/icons';
@@ -25,7 +25,6 @@ const NAV: { to: string; label: string; icon: IconName; group: string }[] = [
   { to: '/subjects', label: 'My Subjects', icon: 'book', group: 'Teaching' },
   { to: '/sections', label: 'My Sections', icon: 'users', group: 'Teaching' },
   { to: '/schedule', label: 'My Teaching Schedule', icon: 'calendar', group: 'Teaching' },
-  { to: '/weekly-schedule', label: 'Weekly Schedule', icon: 'clock', group: 'Teaching' },
   { to: '/classes', label: 'My Classes & Students', icon: 'users', group: 'Classwork' },
   { to: '/quizzes', label: 'Quizzes & Exams', icon: 'clipboard', group: 'Classwork' },
   { to: '/assignments', label: 'Activities', icon: 'edit', group: 'Classwork' },
@@ -167,7 +166,14 @@ export function InstructorLayout() {
                   </div>
                   {data?.notifications.length ? (
                     data.notifications.slice(0, 6).map((n) => (
-                      <Link key={n.id} to={noticeLink(n) ?? '/notifications'} onClick={() => setMenu(null)} className={`notif${n.read_at ? '' : ' unread'}`} role="menuitem">
+                      <Link
+                        key={n.id}
+                        to={noticeLink(n) ?? '/notifications'}
+                        onClick={() => {
+                          setMenu(null);
+                          if (!n.read_at) void markNotificationRead(n.id).then(refresh).catch(() => {});
+                        }}
+                        className={`notif${n.read_at ? '' : ' unread'}`} role="menuitem">
                         <span className="notif-dot" />
                         <span className="notif-text">
                           <b>{n.title}</b>

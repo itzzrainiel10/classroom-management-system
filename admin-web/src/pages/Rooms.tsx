@@ -5,8 +5,8 @@ import { useWorkspace } from '../layouts/AdminLayout';
 import { ActionIconButton, CardHead, Confirm, Empty, ErrorNote, Field, Modal, PageHeader } from '../components/ui';
 import { ROOM_TYPES, deleteRoom, saveRoom, type Room, type RoomType } from '../services/data';
 
-/** /admin/rooms — lecture rooms and laboratories that classes are scheduled in. */
-export default function Rooms() {
+/** Rooms tab of Subjects & Rooms — lecture rooms and laboratories that classes are scheduled in. */
+export default function Rooms({ embedded = false }: { embedded?: boolean } = {}) {
   const { w, refresh } = useWorkspace();
   const [edit, setEdit] = useState<Partial<Room> | null>(null);
   const [del, setDel] = useState<Room | null>(null);
@@ -14,7 +14,7 @@ export default function Rooms() {
 
   return (
     <>
-      <PageHeader title="Rooms" subtitle="Classrooms and laboratories used when scheduling classes." />
+      {embedded ? null : <PageHeader title="Rooms" subtitle="Classrooms and laboratories used when scheduling classes." />}
       <div className="card">
         <CardHead
           title="Rooms"
@@ -85,16 +85,23 @@ export default function Rooms() {
   );
 }
 
+/** Room names start with a code set by the room type: lecture rooms are ITC, laboratories CCL. */
+const prefixFor = (type: RoomType | undefined) => ((type ?? 'lecture') === 'laboratory' ? 'CCL' : 'ITC');
+/** "ITC 203" → "203" (an older name without a code keeps its text as the number). */
+const roomNumber = (name: string | undefined) => (name ?? '').trim().replace(/^(ITC|CCL)\b[\s-]*/i, '').trim();
+
 function RoomForm({ value, onClose, onSaved }: { value: Partial<Room>; onClose: () => void; onSaved: () => void }) {
   const [v, setV] = useState(value);
+  const prefix = prefixFor(v.room_type);
+  const [number, setNumber] = useState(() => roomNumber(value.name));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const save = async () => {
-    if (!v.name?.trim()) return setErr('Enter the room name or number.');
+    if (!number.trim()) return setErr('Enter the room number.');
     setBusy(true);
     setErr(null);
     try {
-      await saveRoom({ id: v.id, name: v.name.trim(), building: (v.building ?? '').trim(), capacity: v.capacity ? Number(v.capacity) : null, room_type: v.room_type ?? 'lecture' });
+      await saveRoom({ id: v.id, name: `${prefix} ${number.trim()}`, building: (v.building ?? '').trim(), capacity: v.capacity ? Number(v.capacity) : null, room_type: v.room_type ?? 'lecture' });
       onSaved();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -129,8 +136,15 @@ function RoomForm({ value, onClose, onSaved }: { value: Partial<Room>; onClose: 
           ))}
         </div>
       </div>
-      <Field label="Room name / number">
-        <input className="input" value={v.name ?? ''} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="Computer Laboratory 03" autoFocus />
+      <Field
+        label="Room name"
+        hint={number.trim() ? `Saved as “${prefix} ${number.trim()}” (lecture rooms are ITC, laboratories CCL)` : 'Lecture rooms are ITC, laboratories CCL. Type the room number.'}>
+        <div className="row" style={{ gap: 8 }}>
+          <span className="room-prefix" aria-label={`Code ${prefix} (from the room type)`}>
+            {prefix}
+          </span>
+          <input className="input" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="203" aria-label="Room number" autoFocus />
+        </div>
       </Field>
       <div className="form-grid">
         <Field label="Building">

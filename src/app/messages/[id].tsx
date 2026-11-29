@@ -7,11 +7,13 @@ import { ActivityIndicator, Alert, AppState, FlatList, Image, Modal, Pressable, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
+import { MenuSheet } from '@/components/menu-sheet';
 import { Caption, Empty, Loading, useKeyboardHeight } from '@/components/ui';
 import { colors, radius, themed } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
 import { useAuth } from '@/lib/auth';
 import {
+  deleteConversation,
   deleteMessage,
   fetchContacts,
   fetchConversations,
@@ -114,6 +116,7 @@ export default function Chat() {
   const [reactions, setReactions] = useState<Record<string, Record<string, string>>>({});
   /** The message whose reaction / delete menu is open (long press). */
   const [menu, setMenu] = useState<Message | null>(null);
+  const [dots, setDots] = useState(false);
   const applyReaction = useCallback((r: Reaction) => {
     setReactions((cur) => {
       const forMsg = { ...(cur[r.message_id] ?? {}) };
@@ -329,23 +332,37 @@ export default function Chat() {
       conv.other_role === 'student' && conv.other_section ? `Section ${conv.other_section}` : '',
       conv.classes.length ? `\nClasses together:\n${conv.classes.map((c) => `• ${c.code} · ${c.title}${c.section ? ` (${c.section})` : ''}`).join('\n')}` : '\nNo active class together.',
     ].filter(Boolean);
-    const buttons: Parameters<typeof Alert.alert>[2] = [{ text: 'Close', style: 'cancel' }];
-    if (role === 'instructor') {
-      buttons.push({
-        text: conv.archived ? 'Unarchive' : 'Archive',
+    Alert.alert(conv.other_name, lines.join('\n'), [{ text: 'Close', style: 'cancel' }]);
+  };
+
+  const archive = async () => {
+    if (!conv) return;
+    try {
+      await setArchived(conv.id, !conv.archived);
+      convs.refresh();
+      if (!conv.archived) router.back();
+    } catch (e) {
+      Alert.alert('Could not change it', e instanceof Error ? e.message : 'Try again.');
+    }
+  };
+
+  const removeConversation = () =>
+    Alert.alert(`Delete the conversation with ${conv?.other_name ?? 'them'}?`, 'It is removed for you only. They keep their copy, and new messages will appear here again.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
         onPress: async () => {
           try {
-            await setArchived(conv.id, !conv.archived);
+            await deleteConversation(id);
             convs.refresh();
-            if (!conv.archived) router.back();
+            router.back();
           } catch (e) {
-            Alert.alert('Could not change it', e instanceof Error ? e.message : 'Try again.');
+            Alert.alert('Could not delete', e instanceof Error ? e.message : 'Check your connection and try again.');
           }
         },
-      });
-    }
-    Alert.alert(conv.other_name, lines.join('\n'), buttons);
-  };
+      },
+    ]);
 
   const lastMine = useMemo(() => messages?.find((m) => m.sender_id === me && !m._status), [messages, me]);
   const canSend = conv ? conv.can_send : true;
@@ -367,8 +384,8 @@ export default function Chat() {
           </Pressable>
         ),
         headerRight: () => (
-          <Pressable onPress={showInfo} hitSlop={10} accessibilityLabel="Contact details">
-            <Ionicons name="information-circle-outline" size={24} color={colors.primary} />
+          <Pressable onPress={() => setDots(true)} hitSlop={10} accessibilityLabel="More: details, archive or delete">
+            <Ionicons name="ellipsis-vertical" size={22} color={colors.primary} />
           </Pressable>
         ),
       }}
@@ -420,6 +437,16 @@ export default function Chat() {
             </View>
           );
         }}
+      />
+      <MenuSheet
+        visible={dots}
+        title={conv?.other_name}
+        onClose={() => setDots(false)}
+        items={[
+          { label: 'Details', icon: 'information-circle-outline', onPress: showInfo },
+          { label: conv?.archived ? 'Unarchive' : 'Archive', icon: conv?.archived ? 'arrow-undo-outline' : 'archive-outline', onPress: () => void archive() },
+          { label: 'Delete conversation', icon: 'trash-outline', danger: true, onPress: removeConversation },
+        ]}
       />
       <Modal visible={!!menu} transparent animationType="fade" onRequestClose={() => setMenu(null)}>
         <Pressable style={styles.backdrop} onPress={() => setMenu(null)} accessibilityLabel="Close">

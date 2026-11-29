@@ -40,9 +40,6 @@ export default function AssignmentSubmissions() {
         <H1>{assignment.title}</H1>
         <Caption>Due {fmtDateTime(assignment.due_at)}</Caption>
       </View>
-      <Card>
-        <ActivityQuestions activityId={assignment.id} initiallyOpen={params.questions === '1'} />
-      </Card>
       <Row style={{ gap: 10 }}>
         <Stat label="Turned in" value={`${subs.length}/${students.length}`} />
         <Stat label="Late" value={String(late)} />
@@ -77,6 +74,10 @@ export default function AssignmentSubmissions() {
       ) : (
         <Empty icon="checkmark-done-outline" title="Everyone turned it in" body="All enrolled students submitted their work." />
       )}
+      {/* Chats come after the submissions. */}
+      <Card>
+        <ActivityQuestions activityId={assignment.id} initiallyOpen={params.questions === '1'} />
+      </Card>
     </Screen>
   );
 }

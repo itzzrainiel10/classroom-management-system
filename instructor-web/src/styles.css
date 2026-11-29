@@ -1047,3 +1047,11 @@ html[data-contrast='high'] .badge { outline: 1px solid currentColor; }
 .announcement-chat-thread { display: flex; flex-direction: column; gap: 4px; }
 .ann-author { margin: 4px 0 1px 10px; color: var(--text-soft); font-weight: 600; font-size: calc(11.5px * var(--text-scale)); }
 .ann-bubble { cursor: default; text-align: left; }
+
+/* Messages: ⋮ menu */
+.dm-dots { position: relative; }
+.dm-dots > .btn { font-size: 20px; line-height: 1; padding: 4px 10px; }
+.dm-dots-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 210px; display: grid; padding: 6px; }
+.dm-dots-menu button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: var(--radius-sm); cursor: pointer; color: var(--text); font-weight: 600; }
+.dm-dots-menu button:hover { background: var(--primary-tint); }
+.dm-dots-menu button.danger { color: var(--danger); }

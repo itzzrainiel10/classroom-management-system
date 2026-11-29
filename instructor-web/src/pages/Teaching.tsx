@@ -349,11 +349,11 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
                       </button>
                     ) : (
                       <>
-                      <button className="btn btn-secondary btn-sm" type="button" aria-expanded={chatId === p.id} onClick={() => setChatId((current) => (current === p.id ? null : p.id))}>
-                        {chatId === p.id ? 'Hide chats' : 'Chats'}
-                      </button>
                       <button className="btn btn-secondary btn-sm" type="button" onClick={() => setSubsFor({ id: p.id, class_id: p.class_id, title: p.title, due_at: 'due_at' in p ? p.due_at : null })}>
                         <Icon name="upload" size={14} /> Submissions
+                      </button>
+                      <button className="btn btn-secondary btn-sm" type="button" aria-expanded={chatId === p.id} onClick={() => setChatId((current) => (current === p.id ? null : p.id))}>
+                        {chatId === p.id ? 'Hide chats' : 'Chats'}
                       </button>
                       </>
                     )}

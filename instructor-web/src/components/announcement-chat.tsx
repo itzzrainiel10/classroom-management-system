@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Icon } from './icons';
+import { Confirm } from './ui';
 import { shortTime } from '../services/messages';
 
 import { fmtDateTime } from '../services/format';
@@ -145,15 +146,9 @@ export function AnnouncementChat({ announcementId, kind = 'announcement' }: { an
     }
   };
   const reactToMessage = (item: AnnouncementMessage) => react(item, '❤️');
-  const remove = async (item: AnnouncementMessage) => {
-    if (!window.confirm(item.author_id === currentUserId ? 'Delete your message for everyone?' : `Delete ${item.author_name}’s message for everyone in the class?`)) return;
-    try {
-      await deleteThreadMessage(kind, item.id);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not delete the message.');
-    }
-  };
+  /** The message waiting for "Delete" to be confirmed (styled dialog, not the browser's). */
+  const [toDelete, setToDelete] = useState<AnnouncementMessage | null>(null);
+  const remove = (item: AnnouncementMessage) => setToDelete(item);
 
   const tapMessage = (item: AnnouncementMessage) => {
     const now = Date.now();
@@ -289,6 +284,24 @@ export function AnnouncementChat({ announcementId, kind = 'announcement' }: { an
           {sending ? 'Sending…' : 'Send'}
         </button>
       </form>
+      {toDelete ? (
+        <Confirm
+          title="Delete this message?"
+          body={
+            toDelete.author_id === currentUserId
+              ? 'Your message will be removed for everyone in the class.'
+              : `${toDelete.author_name}’s message will be removed for everyone in the class.`
+          }
+          confirmLabel="Delete message"
+          danger
+          onClose={() => setToDelete(null)}
+          onConfirm={async () => {
+            await deleteThreadMessage(kind, toDelete.id);
+            setToDelete(null);
+            await load();
+          }}
+        />
+      ) : null}
     </section>
   );
 }

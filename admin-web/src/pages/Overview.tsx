@@ -16,7 +16,7 @@ const LEARNING = new Set(['assessment', 'assignment', 'announcement', 'schedule'
 const QUICK: { to: string; label: string; icon: IconName }[] = [
   { to: '/admin/instructor-verification', label: 'Review applications', icon: 'shield' },
   { to: '/admin/schedules', label: 'Add a schedule', icon: 'calendar' },
-  { to: '/admin/subjects', label: 'Manage subjects', icon: 'book' },
+  { to: '/admin/subjects', label: 'Subjects & rooms', icon: 'book' },
   { to: '/admin/sections', label: 'Manage sections', icon: 'users' },
   { to: '/admin/users', label: 'Invite a user', icon: 'user' },
   { to: '/admin/reports', label: 'Download reports', icon: 'download' },

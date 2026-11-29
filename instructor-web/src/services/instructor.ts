@@ -110,6 +110,11 @@ export async function fetchInstructorData(): Promise<InstructorData> {
   };
 }
 
+/** Marks one notification read (when it is opened). */
+export async function markNotificationRead(id: string) {
+  must(await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', id).is('read_at', null).select('id'));
+}
+
 export async function markNotificationsRead() {
   must(await supabase.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null).select('id'));
 }

@@ -11,7 +11,6 @@ import Omr from './pages/Omr';
 import OmrPrint from './pages/OmrPrint';
 import { ResetPassword, SignIn } from './pages/Auth';
 import {
-  InstructorClassSchedule,
   InstructorDashboard,
   InstructorNotifications,
   InstructorProfile,
@@ -75,7 +74,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/subjects" element={<InstructorSubjects />} />
             <Route path="/sections" element={<InstructorSections />} />
             <Route path="/schedule" element={<InstructorSchedule />} />
-            <Route path="/weekly-schedule" element={<InstructorClassSchedule />} />
+            <Route path="/weekly-schedule" element={<Navigate to="/schedule?view=week" replace />} />
             <Route path="/quizzes" element={<InstructorQuizzes />} />
             <Route path="/quizzes/:id" element={<InstructorQuizEditor />} />
             <Route path="/assignments" element={<InstructorAssignments />} />

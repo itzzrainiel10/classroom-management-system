@@ -15,9 +15,8 @@ import Schedules from './pages/Schedules';
 import Sections from './pages/Sections';
 import Approvals from './pages/Approvals';
 import Verification from './pages/Verification';
-import Rooms from './pages/Rooms';
 import Semesters from './pages/Semesters';
-import Subjects from './pages/Subjects';
+import SubjectsRooms from './pages/SubjectsRooms';
 import Users from './pages/Users';
 import { AuthProvider, useAuth } from './services/auth';
 import { initPrefs } from './services/prefs';
@@ -67,11 +66,11 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/admin/students" element={<Users only="student" />} />
             <Route path="/admin/instructor-verification" element={<Approvals />} />
             <Route path="/admin/instructors" element={<Instructors />} />
-            <Route path="/admin/subjects" element={<Subjects />} />
+            <Route path="/admin/subjects" element={<SubjectsRooms />} />
             <Route path="/admin/sections" element={<Sections />} />
             <Route path="/admin/renewals" element={<Approvals />} />
             <Route path="/admin/instructor-records" element={<Verification />} />
-            <Route path="/admin/rooms" element={<Rooms />} />
+            <Route path="/admin/rooms" element={<SubjectsRooms />} />
             <Route path="/admin/schedules" element={<Schedules />} />
             <Route path="/admin/classes" element={<Classes />} />
             <Route path="/admin/reports" element={<Reports />} />

@@ -846,3 +846,6 @@ html[data-contrast='high'] .badge { outline: 1px solid currentColor; }
 .dropdown .a11y-size button { width: 32px; height: 26px; font-size: calc(12px * var(--text-scale)); }
 .a11y-size output { font-size: calc(13px * var(--text-scale)); }
 .dropdown .a11y-reset { padding: 8px 0 0; font-size: calc(12.5px * var(--text-scale)); }
+
+/* Rooms: code shown before the room number (ITC for lecture rooms, CCL for laboratories) */
+.room-prefix { display: inline-grid; place-items: center; min-width: 64px; height: 40px; padding: 0 12px; border-radius: var(--radius); background: var(--primary-tint); border: 1px solid var(--line); color: var(--primary); font-weight: 800; letter-spacing: 0.5px; }
