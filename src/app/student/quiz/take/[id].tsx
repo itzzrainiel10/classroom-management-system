@@ -351,6 +351,13 @@ export default function TakeQuiz() {
       </View>
       <Screen
         footer={
+          <View style={{ gap: 10 }}>
+          {needAnswer && !currentDone ? (
+            <View style={styles.needAnswer} accessibilityLiveRegion="polite" accessibilityRole="alert">
+              <Ionicons name="alert-circle" size={18} color={colors.danger} />
+              <Text style={styles.needAnswerText}>Answer this question before you go on.</Text>
+            </View>
+          ) : null}
           <Row>
             <Button
               title="Back"
@@ -368,6 +375,7 @@ export default function TakeQuiz() {
               <Button title="Next" iconRight="arrow-forward" style={[{ flex: 2 }, !currentDone && { opacity: 0.5 }]} onPress={goNext} />
             )}
           </Row>
+          </View>
         }>
         <Text style={styles.label}>
           QUESTION {index + 1} · {typeLabel(type).toUpperCase()} · {q.points ?? 1} PT{(q.points ?? 1) === 1 ? '' : 'S'}
@@ -454,13 +462,6 @@ export default function TakeQuiz() {
             multiline
             style={[styles.input, { minHeight: type === 'essay' ? 180 : 90, textAlignVertical: 'top' }]}
           />
-        ) : null}
-
-        {needAnswer && !currentDone ? (
-          <View style={styles.needAnswer} accessibilityLiveRegion="polite" accessibilityRole="alert">
-            <Ionicons name="alert-circle" size={18} color={colors.danger} />
-            <Text style={styles.needAnswerText}>Answer this question before you go on.</Text>
-          </View>
         ) : null}
 
         <Caption style={{ textAlign: 'center' }}>
