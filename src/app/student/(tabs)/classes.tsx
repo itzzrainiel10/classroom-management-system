@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TabHero } from '@/components/hero';
 import { ClassCard } from '@/components/class-card';
+import { SectionHeader } from '@/components/list-parts';
 import { Paged } from '@/components/paged';
 import { Caption, Card, Empty, H2, Label, Loading, OfflineNote, Row, Screen } from '@/components/ui';
 import { colors } from '@/constants/theme';
@@ -24,6 +25,7 @@ export default function StudentClasses() {
         {data && data.classes.length === 0 ? (
           <Empty icon="book-outline" title="No classes yet" body={`Ask your instructor to add ${email ?? 'your email'} to their class. It will show up here.`} />
         ) : null}
+        {data?.classes.length ? <SectionHeader title="Enrolled this semester" /> : null}
         <Paged items={data?.classes ?? []} noun="classes" render={(c) => {
           if (!data) return null;
           const quizzes = data.quizzes.filter((q) => q.class_id === c.id);

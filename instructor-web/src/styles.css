@@ -1165,3 +1165,5 @@ html[data-contrast='high'] .badge { outline: 1px solid currentColor; }
 .reset-steps li span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); font-size: calc(12px * var(--text-scale)); font-weight: 800; }
 .reset-steps li.on { color: var(--primary); }
 .reset-steps li.on span, .reset-steps li.done span { background: var(--primary); border-color: var(--primary); color: #fff; }
+/* "Online" under the name in a chat's header. */
+.dm-online-text { color: #16a34a; font-weight: 700; }

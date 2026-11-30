@@ -3,6 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 
 import { AnimatedSplash } from '@/components/animated-splash';
 import { PushSetup } from '@/components/push-setup';
@@ -11,18 +12,22 @@ import { colors, isDark, useThemeVersion } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { LiveUpdates } from '@/lib/live';
 import { OutboxProvider } from '@/lib/outbox';
+import { PresenceHeartbeat } from '@/lib/presence';
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      {/* Tracks the keyboard frame by frame on every phone, so typing boxes stay right above it. */}
+      <KeyboardProvider>
       <AuthProvider>
         <OutboxProvider>
           <LiveUpdates />
           <Root />
         </OutboxProvider>
       </AuthProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }
@@ -50,6 +55,7 @@ function RootStack() {
   return (
     <>
     {push}
+    <PresenceHeartbeat />
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} screenLayout={screenLayout}>
       <Stack.Screen name="index" />
       <Stack.Screen name="auth-callback" />

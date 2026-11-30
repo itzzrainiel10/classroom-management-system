@@ -5,12 +5,15 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, FlatList, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useKeyboardState, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
+import { activeAgo, isOnline, useContactsPresence } from '@/lib/presence';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { MenuSheet } from '@/components/menu-sheet';
 import { ReactionsSheet, type Reactor } from '@/components/reactions-sheet';
-import { Caption, Empty, Loading, useKeyboardHeight } from '@/components/ui';
+import { Caption, Empty, Loading } from '@/components/ui';
 import { colors, radius, themed } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
 import { useAuth } from '@/lib/auth';
@@ -103,7 +106,17 @@ export default function Chat() {
         }
       : undefined);
   const insets = useSafeAreaInsets();
-  const kb = useKeyboardHeight();
+  // How far the keyboard reaches up from the bottom of the screen (0 when closed). Read from the
+  // keyboard itself on every phone, including the navigation buttons under it and later changes in
+  // its height (suggestions, emoji), so the typing box always sits right on top of it.
+  const kb = useKeyboardState((s) => (s.isVisible ? s.height : 0));
+  // Space under the typing box that grows and shrinks frame by frame with the keyboard (on the UI
+  // thread), so the box glides up and down with it instead of jumping after it opens or closes.
+  // kbAnim is negative while the keyboard is open (it is meant for translateY). The box already keeps
+  // insets.bottom of space for the phone's own buttons, which the keyboard covers, so that is taken off.
+  const { height: kbAnim } = useReanimatedKeyboardAnimation();
+  const bottomInset = insets.bottom;
+  const kbSpace = useAnimatedStyle(() => ({ height: Math.max(0, -kbAnim.value - bottomInset) }));
   // Oldest at the top, newest at the bottom right above the typing box. The list stays on the newest
   // message (when it changes size, a message arrives or you send one) unless you scrolled up to read.
   const listRef = useRef<FlatList<Message>>(null);
@@ -132,6 +145,11 @@ export default function Chat() {
   const [sending, setSending] = useState(false);
   const [otherRead, setOtherRead] = useState<string | null>(null);
   const [online, setOnline] = useState(false);
+  // Online when they have the app (or the website) open anywhere, not only this chat; otherwise
+  // when they were last active.
+  const presence = useContactsPresence();
+  const lastSeen = conv?.other_id ? presence.get(conv.other_id) ?? null : null;
+  const isOnlineNow = online || isOnline(lastSeen);
   const [typing, setTyping] = useState(false);
   /** message id → user id → emoji */
   const [reactions, setReactions] = useState<Record<string, Record<string, string>>>({});
@@ -425,13 +443,21 @@ export default function Chat() {
       options={{
         headerTitle: () => (
           <Pressable onPress={showInfo} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: Math.min(width - 130, 420) }} accessibilityRole="button" accessibilityLabel="Contact details">
-            <Avatar name={conv?.other_name ?? '?'} size={34} online={online} />
+            <Avatar name={conv?.other_name ?? '?'} size={34} online={isOnlineNow} />
             <View style={{ flexShrink: 1 }}>
               <Text style={styles.headName} numberOfLines={1}>
                 {conv?.other_name ?? ''}
               </Text>
-              <Text style={styles.headSub} numberOfLines={1}>
-                {typing ? 'typing…' : online ? 'Online' : conv ? `${roleLabel(conv)}${conv.class_label ? ` · ${conv.class_label}` : ''}` : ''}
+              <Text style={[styles.headSub, isOnlineNow && !typing && { color: '#16A34A', fontWeight: '700' }]} numberOfLines={1}>
+                {typing
+                  ? 'typing…'
+                  : isOnlineNow
+                    ? 'Online'
+                    : lastSeen
+                      ? activeAgo(lastSeen)
+                      : conv
+                        ? `${roleLabel(conv)}${conv.class_label ? ` · ${conv.class_label}` : ''}`
+                        : ''}
               </Text>
             </View>
           </Pressable>
@@ -576,7 +602,7 @@ export default function Chat() {
       {typing ? <Text style={[styles.typing, { paddingHorizontal: 18 + side }]}>{conv?.other_name?.split(/[ ,]/)[0] ?? 'They'} is typing…</Text> : null}
 
       {canSend ? (
-        <View style={[styles.composer, { paddingHorizontal: 12 + side, paddingBottom: (kb ? kb : insets.bottom) + 8 }]}>
+        <View style={[styles.composer, { paddingHorizontal: 12 + side, paddingBottom: insets.bottom + 8 }]}>
           {files.length ? (
             <View style={styles.files}>
               {files.map((f, i) => (
@@ -628,6 +654,8 @@ export default function Chat() {
           <Caption style={{ textAlign: 'center' }}>You no longer share an active class, so new messages can’t be sent. The conversation stays here.</Caption>
         </View>
       )}
+      {/* Grows with the keyboard so the typing box rides right on top of it. */}
+      <Animated.View style={[{ backgroundColor: colors.card }, kbSpace]} />
     </View>
   );
 }

@@ -1,11 +1,11 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 
 import { AttachmentList } from '@/components/attachments';
 import { Body, Button, Caption, Card, Empty, H2, Label, Loading, OfflineNote, Pill, Row, Screen } from '@/components/ui';
 import { colors } from '@/constants/theme';
 import { useMarkSeen } from '@/hooks/use-seen';
 import { ActivityQuestions } from '@/components/activity-questions';
-import { HistorySection } from '@/components/history-section';
+import { CaughtUp, HistoryButton, SectionHeader } from '@/components/list-parts';
 import { ClassTag, classStripe } from '@/components/class-color';
 import { Paged } from '@/components/paged';
 import { SubmissionPanel } from '@/components/submission-panel';
@@ -14,30 +14,76 @@ import { markDoneOp, undoDoneOp } from '@/lib/data';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useOutbox } from '@/lib/outbox';
 
+/**
+ * Activities: what you still have to do (open ones, then closed ones whose deadline passed).
+ * Everything you turned in or marked done is in History (the clock icon at the top right);
+ * `?history=1` opens that History page.
+ */
 export default function StudentAssignments() {
-  const params = useLocalSearchParams<{ activityId?: string }>();
+  const params = useLocalSearchParams<{ activityId?: string; history?: string }>();
+  const showHistory = params.history === '1';
   const { data, loading, offline, savedAt, refresh } = useStudentHome();
   const { save } = useOutbox();
   const now = Date.now();
   const all = [...(data?.feed.assignments ?? [])].sort((a, b) => (a.due_at ?? '9').localeCompare(b.due_at ?? '9'));
-  // Still to do on top; done ones (turned in or marked done) go into History.
   const todo = all.filter((a) => !doneMark(data, a.id));
+  const open = todo.filter((a) => !a.due_at || new Date(a.due_at).getTime() >= now);
+  const closed = todo.filter((a) => !!a.due_at && new Date(a.due_at).getTime() < now);
   const history = all.filter((a) => doneMark(data, a.id)).sort((a, b) => (b.due_at ?? '').localeCompare(a.due_at ?? ''));
+  // Opened from a notification about a finished activity: show it on top here as well.
+  const target = !showHistory && params.activityId ? history.find((a) => a.id === params.activityId) : undefined;
   useMarkSeen('assignments', data ? all.map((a) => a.id) : undefined);
+  const openHistory = () => router.push({ pathname: '/student/assignments', params: { history: '1' } });
+  const finished = `${history.length} finished activit${history.length === 1 ? 'y' : 'ies'}`;
+
   return (
     <Screen onRefresh={refresh}>
-      <Caption>Keep track of your coursework. Turn in your work before the deadline; done activities leave your To do list.</Caption>
+      <Stack.Screen
+        options={{
+          title: showHistory ? 'Activity history' : 'Activities',
+          headerRight: showHistory ? undefined : () => <HistoryButton onPress={openHistory} count={history.length} what="finished activities" />,
+        }}
+      />
       <OfflineNote show={offline} savedAt={savedAt} />
       {loading && !data ? <Loading /> : null}
-      {data && !all.length ? <Empty icon="document-text-outline" title="No activities" body="Activities from your instructors appear here." /> : null}
-      {data && all.length > 0 && !todo.length ? <Empty icon="checkmark-done-outline" title="All caught up" body="You have no activities to do. Finished ones are in History below." /> : null}
-      <Paged items={todo} noun="activities" render={(a) => renderCard(a)} />
-      <HistorySection
-        count={history.length}
-        hint="Activities you already turned in or marked done"
-        initiallyOpen={!!params.activityId && history.some((a) => a.id === params.activityId)}>
-        <Paged items={history} noun="activities" render={(a) => renderCard(a)} />
-      </HistorySection>
+
+      {showHistory ? (
+        <>
+          <Caption>Activities you already turned in or marked done, newest deadline first.</Caption>
+          {data && !history.length ? <Empty icon="time-outline" title="No history yet" body="Activities you turn in or mark done appear here." /> : null}
+          <Paged items={history} noun="activities" render={(a) => renderCard(a)} />
+        </>
+      ) : (
+        <>
+          <Caption>Turn in your work before the deadline. Finished activities move to History.</Caption>
+          {data && !all.length ? <Empty icon="document-text-outline" title="No activities" body="Activities from your instructors appear here." /> : null}
+          {target ? (
+            <>
+              <SectionHeader title="From your notification" />
+              {renderCard(target)}
+            </>
+          ) : null}
+          {open.length ? (
+            <>
+              <SectionHeader title="To do" count={open.length} />
+              <Paged items={open} noun="activities" render={(a) => renderCard(a)} />
+            </>
+          ) : null}
+          {closed.length ? (
+            <>
+              <SectionHeader title="Closed · deadline passed" count={closed.length} />
+              <Paged items={closed} noun="activities" render={(a) => renderCard(a)} />
+            </>
+          ) : null}
+          {data && all.length > 0 && !todo.length ? (
+            <CaughtUp
+              title="You’re all caught up"
+              body={history.length ? `${finished} in History.` : 'Nothing to do right now.'}
+              onHistory={history.length ? openHistory : undefined}
+            />
+          ) : null}
+        </>
+      )}
     </Screen>
   );
 

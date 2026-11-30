@@ -5,6 +5,7 @@ import { useAuth } from '../services/auth';
 import { useData } from '../hooks/useData';
 import { fetchInstructorData, markNotificationRead, markNotificationsRead, noticeLink, type InstructorData } from '../services/instructor';
 import { useUnreadMessages } from '../services/messages';
+import { usePresenceHeartbeat } from '../services/presence';
 import { fmtDateTime } from '../services/format';
 import { Icon, type IconName } from '../components/icons';
 import { Avatar, Confirm, ErrorNote, Loading } from '../components/ui';
@@ -39,6 +40,7 @@ const NAV: { to: string; label: string; icon: IconName; group: string }[] = [
 const PROFILE_PAGES: Record<string, string> = { '/profile': 'My Profile', '/settings': 'Account Settings', '/notifications': 'Notifications' };
 
 export function InstructorLayout() {
+  usePresenceHeartbeat();
   const { name, email, signOut } = useAuth();
   const [menu, setMenu] = useState<'profile' | 'bell' | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);

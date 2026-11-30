@@ -3,13 +3,16 @@ import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { classColor } from '@/components/class-color';
-import { colors, onAccent, radius, shadow, themed } from '@/constants/theme';
+import { colors, radius, shadow, themed } from '@/constants/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
+/** A soft tint of the class colour (#RRGGBB + alpha) for the icon tile. */
+const tint = (hex: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? `${hex}22` : colors.primarySoft);
+
 /**
- * A class as a big, tappable tile: a header in the class's colour (code, section, title and an
- * arrow), then counts (students, quizzes, activities) and "Open class ›". Shrinks a little when pressed.
+ * A class in a list: a tile in the class's colour, the code and section, the subject's full name and
+ * a chevron; below a thin line, the counts (students, quizzes, activities). The whole card is tappable.
  */
 export function ClassCard({
   code,
@@ -23,80 +26,84 @@ export function ClassCard({
   section?: string | null;
   title?: string | null;
   stats: { icon: IconName; label: string }[];
-  /** Extra tag in the header, e.g. "Waiting to upload". */
+  /** Extra tag beside the code, e.g. "Waiting to upload". */
   badge?: ReactNode;
   onPress: () => void;
 }) {
   const c = classColor(code);
-  const fg = onAccent();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`Open ${code}${section ? ` ${section}` : ''}${title ? `, ${title}` : ''}`}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
-      <View style={[styles.head, { backgroundColor: c }]}>
-        {/* Soft circles for depth. */}
-        <View style={[styles.bubble, { right: -30, top: -40 }]} />
-        <View style={[styles.bubble, styles.bubbleSmall, { right: 60, bottom: -36 }]} />
-        <View style={{ flex: 1, gap: 4 }}>
+      <View style={[styles.strip, { backgroundColor: c }]} />
+      <View style={styles.main}>
+        <View style={[styles.tile, { backgroundColor: tint(c) }]}>
+          <Ionicons name="book" size={24} color={c} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
           <View style={styles.topRow}>
-            <Text style={[styles.code, { color: fg }]} numberOfLines={1}>
+            <Text style={styles.code} numberOfLines={1}>
               {code}
             </Text>
             {section ? (
-              <View style={styles.section}>
-                <Text style={[styles.sectionText, { color: fg }]}>{section}</Text>
+              <View style={[styles.section, { borderColor: c }]}>
+                <Text style={[styles.sectionText, { color: c }]} numberOfLines={1}>
+                  {section}
+                </Text>
               </View>
             ) : null}
             {badge}
           </View>
           {title ? (
-            <Text style={[styles.title, { color: fg }]} numberOfLines={2}>
+            <Text style={styles.title} numberOfLines={2}>
               {title}
             </Text>
           ) : null}
         </View>
-        <View style={styles.arrow}>
-          <Ionicons name="arrow-forward" size={18} color={c} />
-        </View>
+        <Ionicons name="chevron-forward" size={20} color={colors.muted} />
       </View>
-      <View style={styles.body}>
+      {stats.length ? (
         <View style={styles.stats}>
-          {stats.map((s) => (
-            <View key={s.label} style={styles.stat}>
+          {stats.map((s, i) => (
+            <View key={s.label} style={[styles.stat, i > 0 && styles.statDivider]}>
               <Ionicons name={s.icon} size={15} color={c} />
-              <Text style={styles.statText}>{s.label}</Text>
+              <Text style={styles.statText} numberOfLines={1}>
+                {s.label}
+              </Text>
             </View>
           ))}
         </View>
-        <View style={styles.open}>
-          <Text style={[styles.openText, { color: c }]}>Open class</Text>
-          <Ionicons name="chevron-forward" size={15} color={c} />
-        </View>
-      </View>
+      ) : null}
     </Pressable>
   );
 }
 
 const styles = themed(() =>
   StyleSheet.create({
-    card: { borderRadius: radius.xl, backgroundColor: colors.card, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow.md },
-    pressed: { transform: [{ scale: 0.98 }], opacity: 0.95 },
-    head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 16, overflow: 'hidden' },
-    bubble: { position: 'absolute', width: 120, height: 120, borderRadius: 60, backgroundColor: 'rgba(255,255,255,0.12)' },
-    bubbleSmall: { width: 70, height: 70, borderRadius: 35 },
+    card: { borderRadius: radius.lg, backgroundColor: colors.card, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, ...shadow.sm },
+    pressed: { transform: [{ scale: 0.985 }], opacity: 0.95 },
+    strip: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
+    main: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: 18, paddingRight: 14, paddingVertical: 14 },
+    tile: { width: 52, height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
     topRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-    code: { fontSize: 22, fontWeight: '800', letterSpacing: -0.3 },
-    section: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: 'rgba(255,255,255,0.22)' },
-    sectionText: { fontSize: 12, fontWeight: '800', letterSpacing: 0.3 },
-    title: { fontSize: 14, fontWeight: '600', opacity: 0.92, lineHeight: 19 },
-    arrow: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-    body: { paddingHorizontal: 16, paddingVertical: 12, gap: 10 },
-    stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-    stat: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.background },
-    statText: { fontSize: 12.5, fontWeight: '700', color: colors.text },
-    open: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 2 },
-    openText: { fontSize: 13.5, fontWeight: '800' },
+    code: { color: colors.text, fontSize: 16.5, fontWeight: '800', letterSpacing: -0.2 },
+    section: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, borderWidth: 1 },
+    sectionText: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.3 },
+    title: { color: colors.textSoft, fontSize: 13.5, fontWeight: '600', lineHeight: 18 },
+    stats: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.line,
+      backgroundColor: colors.background,
+      paddingLeft: 18,
+      paddingRight: 14,
+      paddingVertical: 10,
+    },
+    stat: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minWidth: 0 },
+    statDivider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.line },
+    statText: { fontSize: 12.5, fontWeight: '700', color: colors.text, flexShrink: 1 },
   }),
 );

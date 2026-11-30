@@ -1,16 +1,18 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AnnouncementChat } from '@/components/announcement-chat';
+import { Avatar } from '@/components/avatar';
 import { Card } from '@/components/ui';
 import { accentFor, colors, onAccent, radius, themed } from '@/constants/theme';
 import type { Announcement } from '@/lib/data';
 
-/** "November 29, 2026 · 3:15 PM" */
-function formalDate(iso: string) {
+/** "Nov 29 · 3:15 PM" (with the year when it isn’t this year) */
+function postedDate(iso: string) {
   const d = new Date(iso);
-  return `${d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} · ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return `${d.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })} · ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
 }
 
 /** "Just now", "5 minutes ago", "3 hours ago", "Yesterday", "4 days ago", or the date. */
@@ -26,18 +28,9 @@ export function timeAgo(iso: string) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-function Line({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.line}>
-      <Text style={styles.lineLabel}>{label}</Text>
-      <Text style={styles.lineValue}>{value}</Text>
-    </View>
-  );
-}
-
 /**
- * An instructor's announcement, laid out like an official notice:
- * heading, title, To / From / Date, the message, and the instructor's signature.
+ * An instructor's announcement: who posted it and when, the class, the title and message, then the
+ * date posted and the class's Messages. The newest one is outlined in green; unread ones get NEW.
  */
 export function AnnouncementCard({
   a,
@@ -52,130 +45,139 @@ export function AnnouncementCard({
   classLabel?: string;
   fallbackName?: string;
   discussionInitiallyOpen?: boolean;
-  /** "latest": the newest one (green band); "new": not seen yet (gold NEW tag). */
+  /** "latest": the newest one (green outline + LATEST); "new": not seen yet (NEW). */
   highlight?: 'latest' | 'new';
   /** The latest one not read yet: also gets the NEW tag. */
   unread?: boolean;
-  /** Colour stripe and class tag in the class's own colour (students' feed). */
+  /** Class tag and side stripe in the class's own colour (students' feed). */
   colored?: boolean;
 }) {
   const [discussionOpen, setDiscussionOpen] = useState(discussionInitiallyOpen);
   const name = a.author_name?.trim() || fallbackName;
   const cls = classLabel ?? (a.class ? [a.class.code, a.class.section].filter(Boolean).join(' · ') : '');
-  const accent = colored && a.class?.code ? accentFor(a.class.code) : null;
+  const accent = a.class?.code ? accentFor(a.class.code) : colors.primary;
   const latest = highlight === 'latest';
   const isNew = highlight === 'new' || (latest && unread);
+
   return (
-    <Card style={[styles.card, latest && styles.cardLatest, accent ? { borderLeftWidth: 5, borderLeftColor: accent } : null]}>
-      <View style={[styles.band, latest && styles.bandLatest]}>
-        <Ionicons name={latest ? 'megaphone' : 'megaphone-outline'} size={15} color={latest ? colors.onPrimary : colors.goldInk} />
-        <Text style={[styles.bandText, latest && { color: colors.onPrimary }]}>{latest ? 'LATEST ANNOUNCEMENT' : 'OFFICIAL ANNOUNCEMENT'}</Text>
-        {a._pending ? (
-          <Text style={styles.pending}>Sending…</Text>
-        ) : isNew ? (
-          <View style={[styles.newTag, latest && { backgroundColor: colors.gold }]} accessibilityLabel="New">
-            <Text style={styles.newTagText}>NEW</Text>
-          </View>
-        ) : null}
+    <Card style={[styles.card, latest && styles.cardLatest, colored ? { borderLeftWidth: 4, borderLeftColor: accent } : null]}>
+      {/* Who posted it, when, and its status. */}
+      <View style={styles.head}>
+        <Avatar name={name} size={40} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.author} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text style={styles.sub} numberOfLines={1}>
+            Instructor · {a._pending ? 'Sending…' : timeAgo(a.created_at)}
+          </Text>
+        </View>
       </View>
 
       <View style={styles.body}>
-        {accent || !a._pending ? (
-          <View style={styles.metaRow}>
-            {accent && a.class?.code ? (
-              <View style={[styles.classTag, { backgroundColor: accent }]}>
-                <Text style={[styles.classTagText, { color: onAccent() }]}>{[a.class.code, a.class.section].filter(Boolean).join(' · ')}</Text>
-              </View>
-            ) : null}
-            {!a._pending ? (
-              <View style={styles.ago}>
-                <Ionicons name="time-outline" size={13} color={latest ? colors.primary : colors.textSoft} />
-                <Text style={[styles.agoText, latest && { color: colors.primary, fontWeight: '800' }]}>{timeAgo(a.created_at)}</Text>
-              </View>
-            ) : null}
+        <View style={styles.tagRow}>
+        {cls ? (
+          <View style={[styles.classTag, { backgroundColor: colored ? accent : colors.primarySoft }]}>
+            <Ionicons name="school-outline" size={12} color={colored ? onAccent() : colors.primary} />
+            <Text style={[styles.classTagText, { color: colored ? onAccent() : colors.primary }]} numberOfLines={1}>
+              {cls}
+            </Text>
           </View>
         ) : null}
+        <View style={styles.tags}>
+          {latest ? (
+            <View style={[styles.tag, styles.tagLatest]}>
+              <Text style={[styles.tagText, { color: colors.onPrimary }]}>LATEST</Text>
+            </View>
+          ) : null}
+          {isNew && !a._pending ? (
+            <View style={[styles.tag, styles.tagNew]} accessibilityLabel="New">
+              <Text style={[styles.tagText, { color: '#1D2A23' }]}>NEW</Text>
+            </View>
+          ) : null}
+        </View>
+        </View>
         <Text style={styles.title} accessibilityRole="header">
           {a.title}
         </Text>
-
-        <View style={styles.memo}>
-          <Line label="To" value={cls ? `Students of ${cls}` : 'All students of this class'} />
-          <Line label="From" value={`${name}, Instructor`} />
-          <Line label="Date" value={a._pending ? 'Not sent yet' : formalDate(a.created_at)} />
-        </View>
-
         {a.message ? <Text style={styles.message}>{a.message}</Text> : null}
+      </View>
 
-        <View style={styles.signature}>
-          <View style={styles.signLine} />
-          <Text style={styles.signName}>{name}</Text>
-          <Text style={styles.signRole}>Instructor{a.class?.code ? `, ${a.class.code}` : ''}</Text>
+      {/* Posted date, and the class's Messages about this announcement. */}
+      <View style={styles.foot}>
+        <View style={styles.date}>
+          <Ionicons name="calendar-clear-outline" size={14} color={colors.textSoft} />
+          <Text style={styles.dateText} numberOfLines={1}>
+            {a._pending ? 'Not sent yet' : postedDate(a.created_at)}
+          </Text>
         </View>
-
         {!a._pending ? (
-          <>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={discussionOpen ? 'Hide Messages' : 'Open Messages'}
-              onPress={() => setDiscussionOpen((open) => !open)}
-              style={styles.discussionToggle}>
-              <Ionicons name="chatbubbles-outline" size={17} color={colors.primary} />
-              <Text style={styles.discussionText}>{discussionOpen ? 'Hide Messages' : 'Messages'}</Text>
-              <Ionicons name={discussionOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.primary} />
-            </Pressable>
-            {discussionOpen ? <AnnouncementChat announcementId={a.id} /> : null}
-          </>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={discussionOpen ? 'Hide Messages' : 'Open Messages'}
+            accessibilityState={{ expanded: discussionOpen }}
+            onPress={() => setDiscussionOpen((open) => !open)}
+            hitSlop={6}
+            style={({ pressed }) => [styles.msgBtn, discussionOpen && styles.msgBtnOn, pressed && { opacity: 0.75 }]}>
+            <Ionicons name={discussionOpen ? 'chatbubbles' : 'chatbubbles-outline'} size={15} color={discussionOpen ? colors.onPrimary : colors.primary} />
+            <Text style={[styles.msgText, discussionOpen && { color: colors.onPrimary }]}>Messages</Text>
+            <Ionicons name={discussionOpen ? 'chevron-up' : 'chevron-down'} size={14} color={discussionOpen ? colors.onPrimary : colors.primary} />
+          </Pressable>
         ) : null}
       </View>
+      {discussionOpen && !a._pending ? (
+        <View style={styles.chat}>
+          <AnnouncementChat announcementId={a.id} />
+        </View>
+      ) : null}
     </Card>
   );
 }
-
-const serif = Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, "Times New Roman", serif' });
 
 const styles = themed(() =>
   StyleSheet.create({
     card: { padding: 0, gap: 0, overflow: 'hidden' },
     cardLatest: { borderWidth: 1.5, borderColor: colors.primary },
-    bandLatest: { backgroundColor: colors.primary, borderBottomColor: colors.gold },
-    newTag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: colors.gold },
-    newTagText: { color: '#1D2A23', fontSize: 10.5, fontWeight: '800', letterSpacing: 1 },
-    metaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: -4 },
-    classTag: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill },
-    classTagText: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.3 },
-    ago: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    agoText: { fontSize: 12.5, color: colors.textSoft, fontWeight: '600' },
-    band: {
+    head: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4 },
+    author: { color: colors.text, fontSize: 15, fontWeight: '800' },
+    sub: { color: colors.textSoft, fontSize: 12.5, fontWeight: '600', marginTop: 1 },
+    tags: { flexDirection: 'row', gap: 6, alignItems: 'center' },
+    tagRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+    tag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill },
+    tagLatest: { backgroundColor: colors.primary },
+    tagNew: { backgroundColor: colors.gold },
+    tagText: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.8 },
+    body: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 14, gap: 8 },
+    classTag: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%', paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.pill },
+    classTagText: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.3, flexShrink: 1 },
+    title: { color: colors.text, fontSize: 17.5, fontWeight: '800', lineHeight: 23 },
+    message: { color: colors.text, fontSize: 15, lineHeight: 22, opacity: 0.92 },
+    foot: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 7,
+      flexWrap: 'wrap',
+      gap: 10,
       paddingHorizontal: 16,
-      paddingVertical: 9,
-      backgroundColor: colors.goldSoft,
-      borderBottomWidth: 2,
-      borderBottomColor: colors.gold,
-    },
-    bandText: { flex: 1, color: colors.goldInk, fontSize: 11.5, fontWeight: '800', letterSpacing: 1.4 },
-    pending: { color: colors.goldInk, fontSize: 11.5, fontWeight: '700' },
-    body: { padding: 16, gap: 12 },
-    title: { fontFamily: serif, color: colors.text, fontSize: 19, fontWeight: '700', lineHeight: 25 },
-    memo: {
-      gap: 4,
       paddingVertical: 10,
       borderTopWidth: StyleSheet.hairlineWidth,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.line,
+      borderTopColor: colors.line,
+      backgroundColor: colors.background,
     },
-    line: { flexDirection: 'row', gap: 10 },
-    lineLabel: { width: 44, color: colors.textSoft, fontSize: 12.5, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
-    lineValue: { flex: 1, color: colors.text, fontSize: 13.5 },
-    message: { fontFamily: serif, color: colors.text, fontSize: 15.5, lineHeight: 24 },
-    signature: { alignSelf: 'flex-end', alignItems: 'flex-end', minWidth: 150, gap: 1, marginTop: 4 },
-    signLine: { alignSelf: 'stretch', height: 1, backgroundColor: colors.textSoft, marginBottom: 4, borderRadius: radius.pill },
-    signName: { fontFamily: serif, color: colors.text, fontSize: 14, fontWeight: '700' },
-    signRole: { color: colors.textSoft, fontSize: 12 },
-    discussionToggle: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-    discussionText: { flex: 1, color: colors.primary, fontSize: 13, fontWeight: '700' },
+    date: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 140 },
+    dateText: { color: colors.textSoft, fontSize: 12.5, fontWeight: '600', flexShrink: 1 },
+    msgBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 12,
+      paddingVertical: 7,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      backgroundColor: colors.card,
+    },
+    msgBtnOn: { backgroundColor: colors.primary },
+    msgText: { color: colors.primary, fontSize: 13, fontWeight: '800' },
+    chat: { paddingHorizontal: 16, paddingBottom: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   }),
 );

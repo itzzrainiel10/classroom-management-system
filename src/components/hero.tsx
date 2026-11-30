@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, type Href } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -51,18 +52,22 @@ export function HeroTopBar({ role, onSettings, onSignOut, onBell, showLogo = tru
  * (seal, "CvSU CMS · ROLE", notifications and Settings), then the screen's title in normal text.
  * Put it first inside a Screen, in a SafeAreaView with the primary (green) background.
  */
-export function TabHero({ role, title, subtitle }: { role: 'student' | 'instructor'; title: string; subtitle?: string }) {
+/** Green top bar of a tab, then the tab's title; `right` (e.g. a History button) sits beside the title. */
+export function TabHero({ role, title, subtitle, right }: { role: 'student' | 'instructor'; title: string; subtitle?: string; right?: ReactNode }) {
   return (
     <>
       <Bleed style={styles.tabHero}>
         <HeroBackdrop sealSize={0} />
         <HeroTopBar role={role === 'student' ? 'Student' : 'Instructor'} onSettings={() => router.push('/settings')} onBell={() => router.push(`/${role}/notifications` as Href)} />
       </Bleed>
-      <View style={{ gap: 2 }}>
-        <Text style={text.h1} accessibilityRole="header">
-          {title}
-        </Text>
-        {subtitle ? <Text style={text.caption}>{subtitle}</Text> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={text.h1} accessibilityRole="header">
+            {title}
+          </Text>
+          {subtitle ? <Text style={text.caption}>{subtitle}</Text> : null}
+        </View>
+        {right}
       </View>
     </>
   );

@@ -1,61 +1,64 @@
 import { router } from 'expo-router';
-import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TabHero } from '@/components/hero';
-import { HistorySection } from '@/components/history-section';
-import { ClassTag, classStripe } from '@/components/class-color';
+import { CaughtUp, HistoryButton, SectionHeader } from '@/components/list-parts';
 import { Paged } from '@/components/paged';
-import { Caption, Card, Empty, H2, Label, Loading, OfflineNote, Row, Screen } from '@/components/ui';
+import { isAvailable, isCompleted } from '@/components/quiz-badge';
+import { StudentQuizCard } from '@/components/student-quiz-card';
+import { Empty, Loading, OfflineNote, Screen } from '@/components/ui';
 import { colors } from '@/constants/theme';
-import { isAvailable, isCompleted, QuizBadge, quizHref } from '@/components/quiz-badge';
 import { useMarkSeen } from '@/hooks/use-seen';
 import { useStudentHome } from '@/hooks/use-student';
 import { quizAvailability } from '@/lib/data';
 
+/**
+ * Quizzes & exams to take now, then the ones coming up. Finished and missed ones are in History
+ * (the clock icon beside the title).
+ */
 export default function StudentQuizzes() {
   const { data, loading, offline, savedAt, refresh } = useStudentHome();
   const quizzes = data?.quizzes ?? [];
   const available = quizzes.filter(isAvailable);
+  const now = available.filter((q) => quizAvailability(q, q.mine).state !== 'not_open');
+  const upcoming = available.filter((q) => quizAvailability(q, q.mine).state === 'not_open');
   const completed = quizzes.filter(isCompleted);
   useMarkSeen('quizzes', data ? quizzes.map((q) => q.id) : undefined);
+  const openHistory = () => router.push('/student/quiz-history');
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.primary }} edges={['top']}>
       <Screen onRefresh={refresh}>
-        <TabHero role="student" title="Quizzes" subtitle="Keep track of your coursework." />
+        <TabHero
+          role="student"
+          title="Quizzes"
+          subtitle="Keep track of your coursework."
+          right={<HistoryButton onPress={openHistory} count={completed.length} what="finished or missed quizzes" />}
+        />
         <OfflineNote show={offline} savedAt={savedAt} />
         {loading && !data ? <Loading /> : null}
-        {data && available.length === 0 ? (
-          <Empty icon="create-outline" title="You’re all caught up" body={completed.length ? 'New quizzes from your instructors appear here. Finished ones are in History below.' : 'New quizzes from your instructors appear here.'} />
+        {data && !quizzes.length ? <Empty icon="create-outline" title="No quizzes yet" body="Quizzes and exams from your instructors appear here." /> : null}
+
+        {now.length ? (
+          <>
+            <SectionHeader title="Take now" count={now.length} />
+            <Paged items={now} noun="quizzes" render={(q) => <StudentQuizCard key={q.id} q={q} />} />
+          </>
         ) : null}
-        <Paged items={available} noun="quizzes" render={(q) => quizCard(q, false)} />
-        <HistorySection count={completed.length} hint="Quizzes and exams you finished or missed">
-          <Paged items={completed} noun="quizzes" render={(q) => quizCard(q, true)} />
-        </HistorySection>
+        {upcoming.length ? (
+          <>
+            <SectionHeader title="Coming up" count={upcoming.length} />
+            <Paged items={upcoming} noun="quizzes" render={(q) => <StudentQuizCard key={q.id} q={q} />} />
+          </>
+        ) : null}
+        {data && quizzes.length > 0 && !available.length ? (
+          <CaughtUp
+            title="You’re all caught up"
+            body={completed.length ? `${completed.length} finished or missed quiz${completed.length === 1 ? '' : 'zes'} in History.` : 'New quizzes from your instructors appear here.'}
+            onHistory={completed.length ? openHistory : undefined}
+          />
+        ) : null}
       </Screen>
     </SafeAreaView>
   );
-
-  function quizCard(q: (typeof quizzes)[number], finished: boolean) {
-          const s = quizAvailability(q, q.mine);
-          const label = { open: 'Available', retake: 'Try again', in_progress: 'In progress', not_open: 'Coming up', closed: 'Missed', waiting: 'Submitted', done: 'Completed' }[s.state];
-          return (
-            <Pressable key={q.id} onPress={() => router.push(finished && s.submitted ? `/student/quiz/result/${q.id}` : quizHref(q))} style={({ pressed }) => [pressed && { opacity: 0.85 }]}>
-              <Card style={[{ gap: 8 }, classStripe(q.class?.code)]}>
-                <Row style={{ justifyContent: 'space-between' }}>
-                  <Label>{label}</Label>
-                  <QuizBadge q={q} />
-                </Row>
-                <View>
-                  <H2>{q.title}</H2>
-                  <ClassTag code={q.class?.code} section={q.class?.section} />
-                  <Caption style={{ marginTop: 4 }}>
-                    {q.questions} questions · {q.time_limit_minutes} minutes
-                  </Caption>
-                </View>
-              </Card>
-            </Pressable>
-          );
-  }
 }

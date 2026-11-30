@@ -8,6 +8,7 @@ import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/R
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
+import { activeAgo, isOnline, useContactsPresence } from '@/lib/presence';
 import { TabHero } from '@/components/hero';
 import { MenuSheet } from '@/components/menu-sheet';
 import { Caption, Empty, Label, Loading, OfflineNote, Screen, Segmented } from '@/components/ui';
@@ -51,11 +52,28 @@ export function ConversationList({ inTab = false }: { inTab?: boolean }) {
     .filter((c) => !term || `${c.other_name} ${c.class_label} ${c.classes.map((x) => x.code).join(' ')} ${c.last_message_preview}`.toLowerCase().includes(term));
   const archivedCount = (data ?? []).filter((c) => c.archived && !!c.last_message_at).length;
   const byId = new Map((data ?? []).map((c) => [c.id, c]));
+  // Green dot on people who have the app (or website) open right now.
+  const presence = useContactsPresence();
 
   const page = (
     <Screen onRefresh={refresh}>
       {inTab ? (
-        <TabHero role={role === 'student' ? 'student' : 'instructor'} title="Messages" subtitle={role === 'student' ? 'Talk privately with your instructors and classmates' : 'Private messages from your students'} />
+        <TabHero
+          role={role === 'student' ? 'student' : 'instructor'}
+          title="Messages"
+          subtitle={role === 'student' ? 'Talk privately with your instructors and classmates' : 'Private messages from your students'}
+          right={
+            // New message, at the top right beside the title.
+            <Pressable
+              onPress={() => router.push('/messages/new')}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="New message"
+              style={({ pressed }) => [styles.newIcon, pressed && { opacity: 0.8 }]}>
+              <Ionicons name="create-outline" size={22} color={colors.onPrimary} />
+            </Pressable>
+          }
+        />
       ) : (
         <Stack.Screen
           options={{
@@ -103,7 +121,7 @@ export function ConversationList({ inTab = false }: { inTab?: boolean }) {
         )
       ) : null}
 
-      <Paged items={list} noun="conversations" resetKey={`${q}|${tab}`} render={(c) => <Row key={c.id} c={c} me={userId} onChanged={refresh} />} />
+      <Paged items={list} noun="conversations" resetKey={`${q}|${tab}`} render={(c) => <Row key={c.id} c={c} me={userId} onChanged={refresh} online={isOnline(presence.get(c.other_id))} lastSeen={presence.get(c.other_id) ?? null} />} />
 
       {hits.length ? (
         <>
@@ -126,10 +144,6 @@ export function ConversationList({ inTab = false }: { inTab?: boolean }) {
         </>
       ) : null}
 
-      <Pressable onPress={() => router.push('/messages/new')} style={({ pressed }) => [styles.newBtn, pressed && { opacity: 0.8 }]} accessibilityRole="button">
-        <Ionicons name="add" size={20} color={colors.onPrimary} />
-        <Text style={styles.newText}>New message</Text>
-      </Pressable>
     </Screen>
   );
   return inTab ? (
@@ -142,7 +156,7 @@ export function ConversationList({ inTab = false }: { inTab?: boolean }) {
 }
 
 /** Swipe left for Archive / Delete. */
-function Row({ c, me, onChanged }: { c: Conversation; me: string | null; onChanged: () => void }) {
+function Row({ c, me, onChanged, online = false, lastSeen = null }: { c: Conversation; me: string | null; onChanged: () => void; online?: boolean; lastSeen?: string | null }) {
   const swipe = useRef<SwipeableMethods>(null);
   const [dots, setDots] = useState(false);
   const remove = () =>
@@ -189,7 +203,7 @@ function Row({ c, me, onChanged }: { c: Conversation; me: string | null; onChang
           </Pressable>
         </View>
       )}>
-      <RowBody c={c} me={me} onMore={() => setDots(true)} />
+      <RowBody c={c} me={me} online={online} lastSeen={lastSeen} onMore={() => setDots(true)} />
       <MenuSheet
         visible={dots}
         title={c.other_name}
@@ -203,7 +217,7 @@ function Row({ c, me, onChanged }: { c: Conversation; me: string | null; onChang
   );
 }
 
-function RowBody({ c, me, onMore }: { c: Conversation; me: string | null; onMore: () => void }) {
+function RowBody({ c, me, onMore, online = false, lastSeen = null }: { c: Conversation; me: string | null; onMore: () => void; online?: boolean; lastSeen?: string | null }) {
   const unread = c.unread > 0;
   const subject = c.class_label || c.classes[0]?.code || '';
   return (
@@ -212,7 +226,7 @@ function RowBody({ c, me, onMore }: { c: Conversation; me: string | null; onMore
       accessibilityRole="button"
       accessibilityLabel={`${c.other_name}${unread ? `, ${c.unread} unread` : ''}`}
       style={({ pressed }) => [styles.row, unread && styles.rowUnread, pressed && { opacity: 0.8 }]}>
-      <Avatar name={c.other_name} />
+      <Avatar name={c.other_name} online={online} />
       <View style={{ flex: 1, gap: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={[styles.name, unread && { fontWeight: '900' }]} numberOfLines={1}>
@@ -223,7 +237,9 @@ function RowBody({ c, me, onMore }: { c: Conversation; me: string | null; onMore
             <Ionicons name="ellipsis-vertical" size={18} color={colors.muted} />
           </Pressable>
         </View>
+        {/* Online shows as the green dot on the avatar only; otherwise when they were last active. Then role and subject. */}
         <Caption numberOfLines={1}>
+          {!online && lastSeen ? <Text style={styles.away}>{activeAgo(lastSeen)} · </Text> : null}
           {roleLabel(c)}
           {subject ? ` · ${subject}` : ''}
         </Caption>
@@ -250,14 +266,14 @@ const styles = themed(() =>
     rowUnread: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
     name: { flex: 1, fontSize: 15.5, fontWeight: '700', color: colors.text },
     time: { fontSize: 12, color: colors.textSoft },
+    away: { color: colors.textSoft, fontWeight: '700' },
     preview: { flex: 1, fontSize: 13.5, color: colors.textSoft },
     badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
     badgeText: { color: colors.onPrimary, fontSize: 12, fontWeight: '800' },
     hit: { padding: 12, borderRadius: radius.md, backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line, gap: 2 },
-    newBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.primary, borderRadius: radius.pill, paddingVertical: 12, marginTop: 6 },
+    newIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
     actions: { flexDirection: 'row', marginLeft: 8, gap: 6 },
     action: { width: 82, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', gap: 4 },
     actionText: { color: '#fff', fontWeight: '800', fontSize: 12.5 },
-    newText: { color: colors.onPrimary, fontWeight: '800', fontSize: 15 },
   }),
 );

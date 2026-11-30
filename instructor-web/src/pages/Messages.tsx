@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Icon } from '../components/icons';
 import { Avatar, Confirm, Empty, ErrorNote, Loading, PageHeader } from '../components/ui';
 import { useAuth } from '../services/auth';
+import { activeAgo, isOnline, useContactsPresence } from '../services/presence';
 import {
   ATTACH_ACCEPT,
   REACTIONS,
@@ -56,6 +57,8 @@ const dayLabel = (iso: string) => {
 export default function Messages() {
   const { session } = useAuth();
   const me = session?.user.id ?? '';
+  // Last active time of everyone you message (green dot / "Active 5 min ago").
+  const presence = useContactsPresence();
   const [params, setParams] = useSearchParams();
   const openId = params.get('c');
   const [convs, setConvs] = useState<Conversation[] | null>(null);
@@ -171,13 +174,25 @@ export default function Messages() {
             ) : null}
             {list.map((c) => (
               <button key={c.id} className={`dm-row${c.id === openId ? ' on' : ''}${c.unread ? ' unread' : ''}`} onClick={() => open(c.id)}>
-                <Avatar name={c.other_name} />
+                {/* Green dot while they have the app or website open. */}
+                <span className="dm-avatar">
+                  <Avatar name={c.other_name} />
+                  {isOnline(presence.get(c.other_id)) ? <span className="dm-online" aria-label="Online" /> : null}
+                </span>
                 <span className="dm-row-text">
                   <span className="dm-row-top">
                     <b>{c.other_name}</b>
                     <time>{shortTime(c.last_message_at ?? c.created_at)}</time>
                   </span>
-                  <small>{[c.other_role === 'student' ? c.other_section || 'Student' : 'Instructor', c.class_label].filter(Boolean).join(' · ')}</small>
+                  <small>
+                    {[
+                      isOnline(presence.get(c.other_id)) ? '' : activeAgo(presence.get(c.other_id)),
+                      c.other_role === 'student' ? c.other_section || 'Student' : 'Instructor',
+                      c.class_label,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
                   <span className="dm-row-bottom">
                     <span className="dm-preview">{c.last_message_preview ? `${c.last_sender_id === me ? 'You: ' : ''}${c.last_message_preview}` : 'No messages yet'}</span>
                     {c.unread ? <span className="dm-count">{c.unread > 99 ? '99+' : c.unread}</span> : null}
@@ -211,7 +226,7 @@ export default function Messages() {
           {picking ? (
             <ContactPicker onBack={() => setPicking(false)} onOpen={(id) => open(id)} />
           ) : current ? (
-            <Chat key={current.id} conv={current} me={me} onBack={() => open(null)} onChanged={load} />
+            <Chat key={current.id} conv={current} me={me} lastSeen={presence.get(current.other_id) ?? null} onBack={() => open(null)} onChanged={load} />
           ) : openId && convs ? (
             <Empty icon="mail" title="Conversation not found" body="It may belong to another account." />
           ) : (
@@ -282,7 +297,7 @@ function ContactPicker({ onBack, onOpen }: { onBack: () => void; onOpen: (id: st
   );
 }
 
-function Chat({ conv, me, onBack, onChanged }: { conv: Conversation; me: string; onBack: () => void; onChanged: () => Promise<void> }) {
+function Chat({ conv, me, lastSeen, onBack, onChanged }: { conv: Conversation; me: string; lastSeen: string | null; onBack: () => void; onChanged: () => Promise<void> }) {
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [hasMore, setHasMore] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -292,6 +307,8 @@ function Chat({ conv, me, onBack, onChanged }: { conv: Conversation; me: string;
   const [sending, setSending] = useState(false);
   const [otherRead, setOtherRead] = useState<string | null>(conv.other_last_read_at);
   const [online, setOnline] = useState(false);
+  // Online when they have the app or website open anywhere (not only this chat); else last active.
+  const onlineNow = online || isOnline(lastSeen);
   const [typing, setTyping] = useState(false);
   const [info, setInfo] = useState(false);
   const [dots, setDots] = useState(false);
@@ -493,11 +510,19 @@ function Chat({ conv, me, onBack, onChanged }: { conv: Conversation; me: string;
         <button className="dm-who" onClick={() => setInfo((v) => !v)} aria-expanded={info}>
           <span className="dm-avatar">
             <Avatar name={conv.other_name} />
-            {online ? <span className="dm-online" aria-label="Online" /> : null}
+            {onlineNow ? <span className="dm-online" aria-label="Online" /> : null}
           </span>
           <span className="dm-row-text">
             <b>{conv.other_name}</b>
-            <small>{typing ? 'typing…' : online ? 'Online' : [conv.other_role === 'student' ? 'Student' : 'Instructor', conv.class_label].filter(Boolean).join(' · ')}</small>
+            <small className={onlineNow && !typing ? 'dm-online-text' : undefined}>
+              {typing
+                ? 'typing…'
+                : onlineNow
+                  ? 'Online'
+                  : lastSeen
+                    ? activeAgo(lastSeen)
+                    : [conv.other_role === 'student' ? 'Student' : 'Instructor', conv.class_label].filter(Boolean).join(' · ')}
+            </small>
           </span>
         </button>
         <div className="dm-dots">

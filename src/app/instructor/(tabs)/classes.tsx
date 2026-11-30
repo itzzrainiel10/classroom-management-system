@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ClassCard } from '@/components/class-card';
+import { SectionHeader } from '@/components/list-parts';
 import { Paged } from '@/components/paged';
 import { TabHero } from '@/components/hero';
 import { Caption, Card, Empty, H2, Loading, OfflineNote, Pill, Row, Screen } from '@/components/ui';
@@ -23,6 +24,7 @@ export default function InstructorClasses() {
         {data && data.length === 0 ? (
           <Empty icon="people-outline" title="No classes yet" body="Your classes appear here once the administrator schedules a subject for you." />
         ) : null}
+        {data?.length ? <SectionHeader title="Classes you teach" /> : null}
         <Paged items={data ?? []} noun="classes" render={(c) => (
           <ClassCard
             key={c.id}

@@ -1,23 +1,19 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
-  Dimensions,
-  Keyboard,
-  Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
-  type ScrollViewInstance,
   type StyleProp,
   type TextInputProps,
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, onAccent, radius, shadow, text, themed } from '@/constants/theme';
@@ -27,35 +23,9 @@ import { CONTENT_MAX, centered, useLayout } from '@/lib/responsive';
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
 /**
- * How much of the bottom of the screen the keyboard covers. On many Android phones the reported
- * keyboard height leaves out the navigation buttons under it (◁ ○ □), so a chat box raised by that
- * height stayed half hidden. The keyboard's top edge (screenY) is the same on every phone, so the
- * covered part is measured from it; the larger of the two is used so nothing ends up underneath.
+ * Kept for fields that ask to be shown above the keyboard (e.g. a chat box). The Screen's
+ * KeyboardAwareScrollView already scrolls the focused field above the keyboard on every phone.
  */
-export function keyboardCover(end: { height: number; screenY: number }) {
-  if (Platform.OS !== 'android' || !end.screenY) return end.height;
-  const fromTop = Dimensions.get('screen').height - end.screenY;
-  return Math.max(end.height, fromTop > 0 ? fromTop : 0);
-}
-
-/**
- * Height of the on-screen keyboard (0 when hidden). Android draws the app edge-to-edge, so the window
- * no longer shrinks for the keyboard: screens add this much space themselves.
- */
-export function useKeyboardHeight() {
-  const [h, setH] = useState(0);
-  useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setH(keyboardCover(e.endCoordinates)));
-    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setH(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-  return h;
-}
-
-/** Lets a field inside a Screen (e.g. a chat box) ask to be moved up above the keyboard when tapped. */
 const RevealContext = createContext<() => void>(() => {});
 export const useRevealInput = () => useContext(RevealContext);
 
@@ -86,86 +56,42 @@ export function Screen({
   refreshing?: boolean;
   footer?: ReactNode;
 }) {
-  // iOS moves the content above the keyboard by itself (automaticallyAdjustKeyboardInsets);
-  // on Android we add the keyboard's height as space, so every field can be scrolled into view.
-  const kb = useKeyboardHeight();
-  const androidKb = Platform.OS === 'android' ? kb : 0;
   // The phone's own bottom bar (home indicator, or Android's ◁ ○ □ buttons) is drawn over the app:
   // keep the bottom bar and the end of the page above it.
   const { bottom: safeBottom } = useSafeAreaInsets();
   // Narrower padding on small phones; on tablets / the web the content stays a centred column.
   const { gutter } = useLayout();
-
-  // When the keyboard opens (or a field is tapped while it is open), scroll so the field being typed
-  // in, e.g. a chat box, moves up to sit just above the keyboard and the bottom bar, with the
-  // messages right above it.
-  const scrollRef = useRef<ScrollViewInstance>(null);
-  const offset = useRef(0);
-  const footerH = useRef(0);
-  const kbTop = useRef<number | null>(null); // top edge of the keyboard on screen
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const hasFooter = !!footer;
-
-  const revealOnce = () => {
-    const input = TextInput.State.currentlyFocusedInput?.();
-    if (!input || !scrollRef.current || kbTop.current === null) return;
-    input.measureInWindow((_x, y, _w, h) => {
-      if (kbTop.current === null) return;
-      // With a bottom bar (Save, Submit…) the field must also clear the bar, which sits on the keyboard.
-      const visibleBottom = hasFooter ? Math.min(kbTop.current, Dimensions.get('window').height - footerH.current) : kbTop.current;
-      const over = y + h + 16 - visibleBottom;
-      if (over > 1) scrollRef.current?.scrollTo({ y: offset.current + over, animated: true });
-    });
-  };
-  const reveal = () => {
-    timers.current.forEach(clearTimeout);
-    // Try again while the keyboard slides up and the extra space is laid out.
-    timers.current = [60, 250, 500].map((ms) => setTimeout(revealOnce, ms));
-  };
-
-  useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
-      kbTop.current = e.endCoordinates.screenY || Dimensions.get('window').height - e.endCoordinates.height;
-      reveal();
-    });
-    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => {
-      kbTop.current = null;
-    });
-    return () => {
-      show.remove();
-      hide.remove();
-      timers.current.forEach(clearTimeout);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const [footerH, setFooterH] = useState(0);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView
-        ref={scrollRef}
-        onScroll={(e) => {
-          offset.current = e.nativeEvent.contentOffset.y;
-        }}
-        scrollEventThrottle={16}
+      {/* Scrolls the field being typed in (e.g. a chat box) to just above the keyboard, and above the
+          bottom bar when there is one. It follows the real keyboard on every phone, including the
+          navigation buttons under it and later changes in its height (suggestions, emoji). */}
+      <KeyboardAwareScrollView
+        bottomOffset={16 + footerH}
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.screenContent, { paddingHorizontal: gutter, paddingTop: gutter }, centered(CONTENT_MAX + gutter * 2), !footer ? { paddingBottom: androidKb ? 56 + androidKb : Math.max(56, 40 + safeBottom) } : null]}
+        contentContainerStyle={[styles.screenContent, { paddingHorizontal: gutter, paddingTop: gutter }, centered(CONTENT_MAX + gutter * 2), !footer ? { paddingBottom: Math.max(56, 40 + safeBottom) } : null]}
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
         contentInsetAdjustmentBehavior="automatic"
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} /> : undefined}>
         <GutterContext.Provider value={gutter}>
-          <RevealContext.Provider value={reveal}>{children}</RevealContext.Provider>
+          <RevealContext.Provider value={noop}>{children}</RevealContext.Provider>
         </GutterContext.Provider>
-      </ScrollView>
-      {/* The bottom bar (Save, Submit…) sits just above the keyboard while it is open. */}
+      </KeyboardAwareScrollView>
+      {/* The bottom bar (Save, Submit…) rides on top of the keyboard while it is open. */}
       {footer ? (
-        <View style={[styles.footer, { paddingBottom: kb ? kb + 12 : Math.max(16, safeBottom + 12) }]} onLayout={(e) => (footerH.current = e.nativeEvent.layout.height)}>
-          <View style={centered(CONTENT_MAX)}>{footer}</View>
-        </View>
+        <KeyboardStickyView offset={{ closed: 0, opened: safeBottom }}>
+          <View style={[styles.footer, { paddingBottom: Math.max(16, safeBottom + 12) }]} onLayout={(e) => setFooterH(e.nativeEvent.layout.height)}>
+            <View style={centered(CONTENT_MAX)}>{footer}</View>
+          </View>
+        </KeyboardStickyView>
       ) : null}
     </View>
   );
 }
+
+const noop = () => {};
 
 /** "CvSU / INSTRUCTOR" breadcrumb + title, as on every CMS screen. */
 export function AppHeader({ crumb, title, subtitle, right }: { crumb: string; title: string; subtitle?: string; right?: ReactNode }) {

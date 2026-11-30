@@ -1,12 +1,39 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Stack, Tabs } from 'expo-router';
-import { Fragment, type ComponentProps, type ReactElement } from 'react';
-import type { ColorValue } from 'react-native';
+import { router, Stack, Tabs } from 'expo-router';
+import { Fragment, useEffect, type ComponentProps, type ReactElement } from 'react';
+import { BackHandler, Platform, Pressable, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, getA11y, shadow, useThemeVersion } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
+import { useAuth } from '@/lib/auth';
 import { fetchUnreadCount } from '@/lib/messages';
+
+/**
+ * Back arrow for screens that are the FIRST screen of their own stack, whose header never shows one:
+ * a chat or New message opened from the Messages tab (see app/messages/_layout.tsx). Only used
+ * there, so no screen ever gets two arrows. It goes back to where you came from (the tab), or Home
+ * when there is nothing to go back to (opened from a notification); Android's back button does the
+ * same instead of closing the app.
+ */
+export function HeaderBack({ tint }: { tint?: ColorValue }) {
+  const { role } = useAuth();
+  const home = role === 'instructor' ? '/instructor' : role === 'student' ? '/student' : '/';
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace(home));
+  useEffect(() => {
+    if (router.canGoBack()) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      router.replace(home);
+      return true;
+    });
+    return () => sub.remove();
+  }, [home]);
+  return (
+    <Pressable onPress={goBack} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={{ paddingRight: 12, paddingVertical: 4 }}>
+      <Ionicons name={Platform.OS === 'ios' ? 'chevron-back' : 'arrow-back'} size={24} color={String(tint ?? colors.primary)} />
+    </Pressable>
+  );
+}
 
 /** Header look for stack screens. A function, so it always uses the current theme and text size. */
 export const headerOptions = () =>
