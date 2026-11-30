@@ -283,6 +283,39 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
   );
 }
 
+/** A password box with its own eye button to show or hide what was typed. */
+export function PasswordField({ label, hint, ...props }: Omit<TextInputProps, 'secureTextEntry'> & { label: string; hint?: string }) {
+  const [focused, setFocused] = useState(false);
+  const [show, setShow] = useState(false);
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <View style={[styles.input, styles.pwBox, focused && styles.inputFocused]}>
+        <TextInput
+          placeholderTextColor={colors.muted}
+          autoCapitalize="none"
+          autoCorrect={false}
+          {...props}
+          secureTextEntry={!show}
+          onFocus={(e) => {
+            setFocused(true);
+            props.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            props.onBlur?.(e);
+          }}
+          style={[styles.pwInput, props.style]}
+        />
+        <Pressable onPress={() => setShow((v) => !v)} hitSlop={10} accessibilityRole="button" accessibilityLabel={show ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}>
+          <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.textSoft} />
+        </Pressable>
+      </View>
+      {hint ? <Caption>{hint}</Caption> : null}
+    </View>
+  );
+}
+
 /**
  * Philippine mobile number: a fixed "+63", then up to 10 digits starting with 9, spaced as typed
  * (917 123 4567). `value` / `onChange` use the saved form "+63 917 123 4567".
@@ -520,6 +553,8 @@ const styles = themed(() => StyleSheet.create({
   phonePrefixText: { color: colors.primary, fontSize: 15, fontWeight: '800' },
   phoneInput: { flex: 1, paddingVertical: 13, paddingRight: 12, fontSize: 16, color: colors.text, letterSpacing: 0.5 },
   inputFocused: { borderColor: colors.primary, boxShadow: '0px 0px 0px 3px rgba(7, 91, 57, 0.12)' },
+  pwBox: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 0 },
+  pwInput: { flex: 1, paddingVertical: 14, fontSize: 16, color: colors.text },
   pill: { borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4, alignSelf: 'flex-start', borderWidth: 1 },
   pillText: { fontSize: 12, fontWeight: '700' },
   statValue: { fontSize: 26, fontWeight: '800', color: colors.primary, letterSpacing: -0.6 },

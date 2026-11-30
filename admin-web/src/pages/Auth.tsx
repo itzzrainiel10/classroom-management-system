@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { GoogleLogo, Icon } from '../components/icons';
 import { A11yMenu } from '../components/a11y';
-import { Field } from '../components/ui';
+import { Field, PasswordInput } from '../components/ui';
 import { INSTRUCTOR_SITE, NOT_ADMIN, useAuth } from '../services/auth';
 import { PASSWORD_RULE, passwordOk, useRecoverySession } from '../services/recovery';
 import { supabase } from '../services/supabase';
@@ -111,7 +111,7 @@ export function SignIn() {
           <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@cvsu.edu.ph" />
         </Field>
         <Field label="Password" required>
-          <input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" />
+          <PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" />
         </Field>
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -6 }}>
           <button type="button" className="link" onClick={() => void reset()} disabled={busy === 'reset'}>
@@ -192,10 +192,10 @@ export function ResetPassword() {
         <h2>Set a new password</h2>
         <p className="lead">Choose a new password for your administrator account. It also works in the mobile app.</p>
         <Field label="New password" required hint="At least 8 characters, with letters and numbers.">
-          <input className="input" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+          <PasswordInput autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
         </Field>
         <Field label="Confirm new password" required>
-          <input className="input" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+          <PasswordInput autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
         </Field>
         <Notice msg={msg} />
         <button className="btn btn-primary btn-block" disabled={busy}>
@@ -211,73 +211,104 @@ export function ResetPassword() {
  * (The email also has a link; the code works even when the link can't be opened.)
  */
 function ResetWithCode({ email, onCancel, onDone, onResend }: { email: string; onCancel: () => void; onDone: () => void; onResend: () => Promise<string | null> }) {
+  // Step 1: the code is checked first. Step 2 (new password) opens only after a correct code.
+  const [step, setStep] = useState<'code' | 'password'>('code');
   const [code, setCode] = useState('');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>({ text: `We sent a 6-digit code to ${email}. Check your inbox (and Spam).`, ok: true });
 
-  const submit = async (e: FormEvent) => {
+  const verify = async (e: FormEvent) => {
     e.preventDefault();
     const token = code.replace(/\s+/g, '');
     if (!/^\d{6,10}$/.test(token)) return setMsg({ text: 'Enter the 6-digit code from the email.', ok: false });
+    setBusy(true);
+    setMsg(null);
+    const verified = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token, type: 'recovery' });
+    setBusy(false);
+    if (verified.error) {
+      return setMsg({ text: /expired|invalid/i.test(verified.error.message) ? 'That code is wrong or has expired. Check the newest email, or click “Send a new code”.' : verified.error.message, ok: false });
+    }
+    setStep('password');
+    setMsg({ text: 'Code verified. Now choose your new password.', ok: true });
+  };
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
     if (!passwordOk(pw)) return setMsg({ text: PASSWORD_RULE, ok: false });
     if (pw !== pw2) return setMsg({ text: 'The two passwords don’t match.', ok: false });
     setBusy(true);
     setMsg(null);
-    const verified = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token, type: 'recovery' });
-    if (verified.error) {
-      setBusy(false);
-      return setMsg({ text: /expired|invalid/i.test(verified.error.message) ? 'That code is wrong or has expired. Check the newest email, or tap “Send a new code”.' : verified.error.message, ok: false });
-    }
     const { error } = await supabase.auth.updateUser({ password: pw });
     setBusy(false);
     if (error) return setMsg({ text: /different from the old/i.test(error.message) ? 'Choose a password different from your old one.' : error.message, ok: false });
     onDone();
   };
 
+  // Leaving after a correct code but before saving: don't stay signed in without a new password.
+  const cancel = async () => {
+    if (step === 'password') await supabase.auth.signOut({ scope: 'local' });
+    onCancel();
+  };
+
   return (
-    <form className="auth-card" onSubmit={submit}>
-      <button type="button" className="link" onClick={onCancel} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}>
+    <form className="auth-card" onSubmit={step === 'code' ? verify : save}>
+      <button type="button" className="link" onClick={() => void cancel()} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}>
         <Icon name="arrowLeft" size={16} /> Back to sign in
       </button>
-      <h2>Reset your password</h2>
-      <p className="lead">Enter the code from the email, then choose a new password.</p>
-      <Field label="6-digit code" required>
-        <input
-          className="input"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={10}
-          value={code}
-          onChange={(e) => setCode(e.target.value.replace(/[^\d\s]/g, ''))}
-          placeholder="123456"
-          style={{ letterSpacing: '0.3em', fontWeight: 700, fontSize: 'calc(18px * var(--text-scale))' }}
-          autoFocus
-        />
-      </Field>
-      <Field label="New password" required hint="At least 8 characters, with letters and numbers.">
-        <input className="input" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
-      </Field>
-      <Field label="Confirm new password" required>
-        <input className="input" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
-      </Field>
+      <ol className="reset-steps" aria-label={`Step ${step === 'code' ? 1 : 2} of 2`}>
+        <li className={step === 'code' ? 'on' : 'done'}>
+          <span>{step === 'code' ? '1' : <Icon name="check" size={13} />}</span> Verify code
+        </li>
+        <li className={step === 'password' ? 'on' : ''}>
+          <span>2</span> New password
+        </li>
+      </ol>
+      <h2>{step === 'code' ? 'Enter the code' : 'Choose a new password'}</h2>
+      <p className="lead">{step === 'code' ? 'Type the 6-digit code from the email to continue.' : 'Your code is correct. Type your new password twice.'}</p>
+      {step === 'code' ? (
+        <Field label="6-digit code" required>
+          <input
+            className="input"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={10}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/[^\d\s]/g, ''))}
+            placeholder="123456"
+            style={{ letterSpacing: '0.3em', fontWeight: 700, fontSize: 'calc(18px * var(--text-scale))' }}
+            autoFocus
+          />
+        </Field>
+      ) : (
+        <>
+          <Field label="New password" required hint="At least 8 characters, with letters and numbers.">
+            <PasswordInput autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
+          </Field>
+          <Field label="Confirm new password" required>
+            <PasswordInput autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+          </Field>
+        </>
+      )}
       <Notice msg={msg} />
       <button className="btn btn-primary btn-block" disabled={busy}>
-        {busy ? 'Saving…' : 'Save new password'}
+        {step === 'code' ? (busy ? 'Checking…' : 'Verify code') : busy ? 'Saving…' : 'Save new password'}
       </button>
-      <p style={{ textAlign: 'center', color: 'var(--text-soft)' }}>
-        No code?{' '}
-        <button
-          type="button"
-          className="link"
-          onClick={async () => {
-            const err = await onResend();
-            setMsg(err ? { text: err, ok: false } : { text: `A new code was sent to ${email}. Use the newest email.`, ok: true });
-          }}>
-          Send a new code
-        </button>
-      </p>
+      {step === 'code' ? (
+        <p style={{ textAlign: 'center', color: 'var(--text-soft)' }}>
+          No code?{' '}
+          <button
+            type="button"
+            className="link"
+            onClick={async () => {
+              const err = await onResend();
+              setMsg(err ? { text: err, ok: false } : { text: `A new code was sent to ${email}. Use the newest email.`, ok: true });
+            }}>
+            Send a new code
+          </button>
+        </p>
+      ) : null}
     </form>
   );
 }

@@ -929,3 +929,17 @@ html[data-contrast='high'] .badge { outline: 1px solid currentColor; }
 }
 /* Pickers inside a card header (e.g. the class picker) shrink with the card instead of widening it. */
 .card-head > .row, .card-head > .row-wrap, .card-head > div { min-width: 0; max-width: 100%; }
+
+/* Password box with an eye button (show / hide). */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap .input { width: 100%; padding-right: 46px; }
+.pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 8px; background: none; color: var(--text-soft); cursor: pointer; }
+.pw-eye:hover { background: var(--primary-tint); color: var(--primary); }
+.pw-eye:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* Reset password: 1 Verify code → 2 New password. */
+.reset-steps { display: flex; gap: 18px; list-style: none; margin: 4px 0 0; padding: 0; color: var(--text-soft); font-size: calc(13px * var(--text-scale)); font-weight: 600; }
+.reset-steps li { display: flex; align-items: center; gap: 8px; }
+.reset-steps li span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line); font-size: calc(12px * var(--text-scale)); font-weight: 800; }
+.reset-steps li.on { color: var(--primary); }
+.reset-steps li.on span, .reset-steps li.done span { background: var(--primary); border-color: var(--primary); color: #fff; }

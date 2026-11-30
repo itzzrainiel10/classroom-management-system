@@ -7,7 +7,7 @@ import { HeroBackdrop, HeroLogoWatermark, HeroTopBar } from '@/components/hero';
 import { MenuRow } from '@/components/menu-row';
 import { RenewalCardView, useRenewalState } from '@/components/renewal-card';
 import { SemesterEndedCard, useSemesterEnded } from '@/components/semester';
-import { OfficialClassCard, TermBanner, inSession, termPhase, useTimetable } from '@/components/official-schedule';
+import { TermBanner, useTimetable } from '@/components/official-schedule';
 import { UploadStatus } from '@/components/upload-status';
 import { Caption, Card, Label, OfflineNote, OnPrimary, Screen, Bleed } from '@/components/ui';
 import { colors, radius, shadow, themed } from '@/constants/theme';
@@ -31,10 +31,8 @@ export default function StudentHome() {
   const seenAssignments = useSeen('assignments');
   const seenAnnouncements = useSeen('announcements');
   const quizzes = data?.quizzes ?? [];
+  // Semester, school year and section shown on Home (today's class list is in the Schedule tab).
   const timetable = useTimetable();
-  const today = ((new Date().getDay() + 6) % 7) + 1;
-  const phase = termPhase(timetable.data?.term);
-  const todays = inSession(timetable.data?.term, new Date()) ? (timetable.data?.classes ?? []).filter((c) => c.day_of_week === today) : [];
   // What the student still has to do: quizzes to take or finish, and assignments not yet due.
   const now = Date.now();
   // Everything the instructors posted that the student still has to do: every quiz / exam not yet
@@ -157,26 +155,9 @@ export default function StudentHome() {
 
         <SemesterEndedCard role="student" />
         <RenewalCardView role="student" data={renewal.data} />
+        <TermBanner term={timetable.data?.term} extra={timetable.data?.section?.name ?? 'No section yet'} />
         {ended ? null : (
           <>
-        <Card style={{ gap: 10 }}>
-          <Label>Today’s classes</Label>
-          <TermBanner term={timetable.data?.term} extra={timetable.data?.section?.name ?? 'No section yet'} />
-          {todays.length ? (
-            todays.map((c) => <OfficialClassCard key={c.id} c={c} viewer="student" />)
-          ) : (
-            <Caption>
-              {!timetable.data?.section
-                ? 'Choose your section above to see your classes.'
-                : phase === 'ended'
-                  ? 'The semester has ended.'
-                  : phase === 'upcoming'
-                    ? 'The semester hasn’t started yet. See Schedule for your upcoming classes.'
-                    : 'No classes today.'}
-            </Caption>
-          )}
-        </Card>
-
         <Label>Your menu</Label>
         <View style={{ gap: 10 }}>
           <MenuRow icon="document-text" title="Activities" body="Turn in your work and keep track of deadlines." onPress={() => router.push('/student/assignments')} badge={badge(newAssignments)} />

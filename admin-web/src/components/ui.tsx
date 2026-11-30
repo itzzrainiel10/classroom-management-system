@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import type { UserRow } from '../services/data';
@@ -248,5 +248,18 @@ export function Confirm({
       {children}
       {err ? <ErrorNote message={err} /> : null}
     </Modal>
+  );
+}
+
+/** A password box with an eye button to show or hide what was typed (each box has its own). */
+export function PasswordInput({ className, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const [show, setShow] = useState(false);
+  return (
+    <span className="pw-wrap">
+      <input {...props} className={`input${className ? ` ${className}` : ''}`} type={show ? 'text' : 'password'} />
+      <button type="button" className="pw-eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show}>
+        <Icon name={show ? 'eyeOff' : 'eye'} size={18} />
+      </button>
+    </span>
   );
 }
