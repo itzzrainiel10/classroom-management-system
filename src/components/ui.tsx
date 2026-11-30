@@ -27,13 +27,25 @@ import { CONTENT_MAX, centered, useLayout } from '@/lib/responsive';
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
 /**
+ * How much of the bottom of the screen the keyboard covers. On many Android phones the reported
+ * keyboard height leaves out the navigation buttons under it (◁ ○ □), so a chat box raised by that
+ * height stayed half hidden. The keyboard's top edge (screenY) is the same on every phone, so the
+ * covered part is measured from it; the larger of the two is used so nothing ends up underneath.
+ */
+export function keyboardCover(end: { height: number; screenY: number }) {
+  if (Platform.OS !== 'android' || !end.screenY) return end.height;
+  const fromTop = Dimensions.get('screen').height - end.screenY;
+  return Math.max(end.height, fromTop > 0 ? fromTop : 0);
+}
+
+/**
  * Height of the on-screen keyboard (0 when hidden). Android draws the app edge-to-edge, so the window
  * no longer shrinks for the keyboard: screens add this much space themselves.
  */
 export function useKeyboardHeight() {
   const [h, setH] = useState(0);
   useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setH(e.endCoordinates.height));
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setH(keyboardCover(e.endCoordinates)));
     const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setH(0));
     return () => {
       show.remove();

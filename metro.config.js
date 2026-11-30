@@ -14,10 +14,10 @@ config.resolver.blockList = [
   ...[].concat(config.resolver.blockList ?? []),
   ...webDirs.map((d) => new RegExp(`^${d}[/\\\\].*`)),
 ];
-// Same text size on every phone: inside src/, `react-native` resolves to src/lib/capped-text.tsx,
-// which re-exports react-native with Text / TextInput that limit the phone's font-size setting.
+// Same text size on every phone: inside src/, `react-native` resolves to src/lib/capped-text.js,
+// which lazily re-exports react-native with Text / TextInput that limit the phone's font-size setting.
 const srcDir = path.join(__dirname, 'src') + path.sep;
-const cappedText = path.join(__dirname, 'src', 'lib', 'capped-text.tsx');
+const cappedText = path.join(__dirname, 'src', 'lib', 'capped-text.js');
 const previousResolve = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   const from = path.normalize(context.originModulePath);

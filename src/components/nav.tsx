@@ -32,7 +32,8 @@ export function useTabOptions(): ComponentProps<typeof Tabs>['screenOptions'] {
   const { bottom } = useSafeAreaInsets();
   return () => {
     const scale = getA11y().scale;
-    const pad = Math.max(bottom, 8);
+    // Lifted a little above the phone's own bottom bar (6 more than its inset, at least 14 in all).
+    const pad = Math.max(bottom, 8) + 6;
     return {
       headerShown: false,
       tabBarActiveTintColor: colors.primary,
