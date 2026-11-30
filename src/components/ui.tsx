@@ -265,19 +265,23 @@ export function Field({ label, hint, ...props }: TextInputProps & { label: strin
   return (
     <View style={{ gap: 6 }}>
       <Text style={styles.fieldLabel}>{label}</Text>
-      <TextInput
-        placeholderTextColor={colors.muted}
-        {...props}
-        onFocus={(e) => {
-          setFocused(true);
-          props.onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          props.onBlur?.(e);
-        }}
-        style={[styles.input, focused && styles.inputFocused, props.multiline && { minHeight: 96, textAlignVertical: 'top' }, props.style]}
-      />
+      {/* The border and side padding sit on a box around the input (like the password field): some
+          Android phones ignore a TextInput's own side padding, which put the text against the border. */}
+      <View style={[styles.input, styles.inputBox, focused && styles.inputFocused, props.multiline && { minHeight: 96 }]}>
+        <TextInput
+          placeholderTextColor={colors.muted}
+          {...props}
+          onFocus={(e) => {
+            setFocused(true);
+            props.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            props.onBlur?.(e);
+          }}
+          style={[styles.inputText, props.multiline && { minHeight: 96, textAlignVertical: 'top' }, props.style]}
+        />
+      </View>
       {hint ? <Caption>{hint}</Caption> : null}
     </View>
   );
@@ -553,6 +557,8 @@ const styles = themed(() => StyleSheet.create({
   phonePrefixText: { color: colors.primary, fontSize: 15, fontWeight: '800' },
   phoneInput: { flex: 1, paddingVertical: 13, paddingRight: 12, fontSize: 16, color: colors.text, letterSpacing: 0.5 },
   inputFocused: { borderColor: colors.primary, boxShadow: '0px 0px 0px 3px rgba(7, 91, 57, 0.12)' },
+  inputBox: { paddingVertical: 0 },
+  inputText: { paddingVertical: 14, paddingHorizontal: 0, fontSize: 16, color: colors.text },
   pwBox: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 0 },
   pwInput: { flex: 1, paddingVertical: 14, fontSize: 16, color: colors.text },
   pill: { borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4, alignSelf: 'flex-start', borderWidth: 1 },

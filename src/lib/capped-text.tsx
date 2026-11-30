@@ -11,7 +11,7 @@
  * to change. A screen can still pass its own maxFontSizeMultiplier / allowFontScaling.
  */
 import { forwardRef, type ComponentRef } from 'react';
-import { Text as RNText, TextInput as RNTextInput, type TextInputProps, type TextProps } from 'react-native';
+import { StyleSheet, Text as RNText, TextInput as RNTextInput, type TextInputProps, type TextProps, type TextStyle } from 'react-native';
 
 export * from 'react-native';
 
@@ -22,8 +22,20 @@ export const Text = forwardRef<ComponentRef<typeof RNText>, TextProps>(function 
   return <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} {...props} ref={ref} />;
 }) as unknown as typeof RNText;
 
+/**
+ * Some Android phones ignore a TextInput's `paddingHorizontal` / `padding` on the sides, so the text
+ * sat right against the border. Spelling it out as paddingLeft / paddingRight is honoured everywhere.
+ */
+function sidePadding(style: TextInputProps['style']): TextInputProps['style'] {
+  const s = StyleSheet.flatten(style) as TextStyle | undefined;
+  if (!s) return style;
+  const side = s.paddingHorizontal ?? s.padding;
+  if (side == null) return style;
+  return [style, { paddingLeft: s.paddingLeft ?? s.paddingStart ?? side, paddingRight: s.paddingRight ?? s.paddingEnd ?? side }];
+}
+
 const CappedTextInput = forwardRef<ComponentRef<typeof RNTextInput>, TextInputProps>(function TextInput(props, ref) {
-  return <RNTextInput maxFontSizeMultiplier={MAX_FONT_SCALE} {...props} ref={ref} />;
+  return <RNTextInput maxFontSizeMultiplier={MAX_FONT_SCALE} {...props} style={sidePadding(props.style)} ref={ref} />;
 });
 // Keep TextInput's static helpers (e.g. TextInput.State.currentlyFocusedInput, used by Screen).
 export const TextInput = Object.assign(CappedTextInput, { State: RNTextInput.State }) as unknown as typeof RNTextInput;
