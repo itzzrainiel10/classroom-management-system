@@ -22,12 +22,15 @@ import {
   isManual,
   postAnnouncement,
   postAssignment,
+  updateAssignment,
   updateAssignmentDue,
   ACCEPT_FILES,
   MAX_FILE_MB,
   attachmentUrl,
   fmtSize,
   setResultsReleased,
+  type Announcement,
+  type AssignmentRow,
   type Attachment,
   typeLabel,
   type Attempt,
@@ -37,6 +40,7 @@ import {
 } from '../services/teaching';
 
 const classLabel = (c: ClassRef | null | undefined) => (c ? `${c.code} · ${c.title} (${c.section})` : '—');
+const sectionLabel = (c: ClassRef | null | undefined) => (c ? [c.code, c.section].filter(Boolean).join(' · ') : '—');
 const pct = (a: Attempt) => (a.total ? Math.round((a.score / a.total) * 100) : 0);
 /** ISO → value for <input type="datetime-local"> in local time. */
 export const toLocalInput = (iso: string | null) => {
@@ -174,6 +178,10 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
   const [dueFor, setDueFor] = useState<{ id: string; title: string; due_at: string | null } | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [fileKey, setFileKey] = useState(0);
+  /** Other sections that get their own copy of the new post (like "post to several sections" on mobile). */
+  const [also, setAlso] = useState<string[]>([]);
+  const [editFor, setEditFor] = useState<AssignmentRow | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
 
   // Opened from a message notification: ?class=…&announcement=… picks that class and opens its messages.
   const [search] = useSearchParams();
@@ -197,37 +205,64 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
     if (!v.title.trim()) return setMsg({ text: 'Enter a title.', ok: false });
     if (isTask && !v.due) return setMsg({ text: 'Set the deadline of the activity.', ok: false });
     if (!isTask && !v.body.trim()) return setMsg({ text: 'Write the announcement.', ok: false });
+    const targets = [v.class_id, ...also.filter((id) => id !== v.class_id)];
+    if (targets.length > 1) {
+      const names = targets.map((id) => sectionLabel(clsOf(id))).join('\n');
+      if (!window.confirm(`Post to ${targets.length} sections?\n\n${names}\n\nEach section gets its own copy, with its own ${isTask ? 'submissions and chats' : 'messages'}.`)) return;
+    }
     setBusy(true);
     setMsg(null);
+    const posted: string[] = [];
     try {
       if (isTask) {
         const big = files.find((f) => f.size > MAX_FILE_MB * 1048576);
         if (big) throw new Error(`“${big.name}” is larger than ${MAX_FILE_MB} MB.`);
-        await postAssignment({ class_id: v.class_id, title: v.title, description: v.body, due_at: v.due ? new Date(v.due).toISOString() : null }, files);
+      }
+      // One copy per section, so each has its own submissions and chats.
+      for (const class_id of targets) {
+        if (isTask) await postAssignment({ class_id, title: v.title, description: v.body, due_at: v.due ? new Date(v.due).toISOString() : null }, files);
+        else await postAnnouncement({ class_id, title: v.title, message: v.body });
+        posted.push(class_id);
+      }
+      if (isTask) {
         setFiles([]);
         setFileKey((k) => k + 1);
       }
-      else await postAnnouncement({ class_id: v.class_id, title: v.title, message: v.body });
       setV({ ...v, title: '', body: '', due: '' });
+      setAlso([]);
       setChatId(null);
-      setMsg({ text: `${isTask ? 'Activity' : 'Announcement'} posted. Enrolled students see it in the mobile app.`, ok: true });
-      await posts.refresh();
+      setMsg({
+        text: `${isTask ? 'Activity' : 'Announcement'} posted${targets.length > 1 ? ` to ${targets.length} sections` : ''}. Enrolled students see it in the mobile app.`,
+        ok: true,
+      });
     } catch (e) {
-      setMsg({ text: e instanceof Error ? e.message : String(e), ok: false });
+      const err = e instanceof Error ? e.message : String(e);
+      setMsg({ text: posted.length ? `Posted to ${posted.map((id) => sectionLabel(clsOf(id))).join(', ')}, then stopped: ${err}` : err, ok: false });
+      setAlso((cur) => cur.filter((id) => !posted.includes(id)));
     } finally {
       setBusy(false);
+      await posts.refresh();
     }
   };
 
-  const list = isTask
+  type Post = AssignmentRow | Announcement;
+  const list: Post[] = isTask
     ? posts.data?.assignments ?? []
     : (posts.data?.announcements ?? []).filter((announcement) => announcement.class_id === v.class_id);
   const clsOf = (id: string) => classes.data?.find((c) => c.id === id);
   const recentAnnouncement = !isTask ? posts.data?.announcements.find((a) => a.class_id === v.class_id) : undefined;
   const linked = linkAnnouncement ? list.find((p) => p.id === linkAnnouncement) : undefined;
-  const { shown: pagePosts, paging: postPaging } = usePaged<(typeof list)[number]>(list as (typeof list)[number][], isTask ? kind : v.class_id);
   const focusId = linked?.id ?? (isTask ? linkActivity : null);
-  const focusIndex = focusId ? list.findIndex((p) => p.id === focusId) : -1;
+  // Same split as the mobile app: open activities on top and closed ones (deadline passed) in
+  // History; announcements from the last 7 days on top (always the newest) and older ones in History.
+  const inHistory = (p: Post, i: number) =>
+    p.id !== focusId && ('due_at' in p ? !!p.due_at && isClosed(p.due_at) : i > 0 && Date.now() - new Date(p.created_at).getTime() >= WEEK_MS);
+  const current = list.filter((p, i) => !inHistory(p, i));
+  const history = list.filter((p, i) => inHistory(p, i));
+  if (isTask) history.sort((a, b) => ('due_at' in b ? b.due_at ?? '' : '').localeCompare('due_at' in a ? a.due_at ?? '' : ''));
+  const { shown: pagePosts, paging: postPaging } = usePaged<Post>(current, isTask ? kind : v.class_id);
+  const { shown: pageHistory, paging: historyPaging } = usePaged<Post>(history, isTask ? kind : v.class_id);
+  const focusIndex = focusId ? current.findIndex((p) => p.id === focusId) : -1;
   useEffect(() => {
     if (focusIndex >= 0) postPaging.setPage(Math.floor(focusIndex / postPaging.size));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -246,77 +281,7 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
     if (linked) document.getElementById(`post-${linked.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [linked?.id]);
 
-  return (
-    <>
-      <PageHeader
-        title={isTask ? 'Activities' : 'Announcements'}
-        subtitle={isTask ? 'Post activities with a deadline. Students turn in their work in the mobile app.' : 'Send a message to everyone enrolled in a class.'}
-      />
-      {classes.error ? <ErrorNote message={classes.error} /> : null}
-      <div className="grid grid-2-even" style={{ alignItems: 'start' }}>
-        <div className="card">
-            <CardHead title={isTask ? 'Post an activity' : 'Post an announcement'} />
-            {!classes.data ? (
-              <Loading />
-            ) : (
-              <div className="card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                <ClassSelect
-                  classes={classes.data}
-                  value={v.class_id}
-                  onChange={(class_id) => {
-                    setV({ ...v, class_id });
-                    setChatId(null);
-                  }}
-                />
-                <Field label="Title">
-                  <input className="input" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder={isTask ? 'e.g. Lab Activity 3 – Flexbox' : 'e.g. No class on Friday'} />
-                </Field>
-                <Field label={isTask ? 'Instructions (optional)' : 'Message'}>
-                  <textarea className="textarea" value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} />
-                </Field>
-                {isTask ? (
-                  <Field label="Attachments (optional)" hint={`PDF, Word, PowerPoint, Excel, images or ZIP · up to ${MAX_FILE_MB} MB each`}>
-                    <input
-                      key={fileKey}
-                      className="input"
-                      type="file"
-                      multiple
-                      accept={ACCEPT_FILES}
-                      onChange={(e) => setFiles([...files, ...Array.from(e.target.files ?? [])])}
-                    />
-                  </Field>
-                ) : null}
-                {isTask && files.length ? (
-                  <div className="attach-list">
-                    {files.map((f, i) => (
-                      <span key={i} className="attach-chip">
-                        <Icon name="clipboard" size={13} /> {f.name} <small>{fmtSize(f.size)}</small>
-                        <button type="button" onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}>
-                          <Icon name="x" size={12} />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-                {isTask ? (
-                  <Field label="Deadline" required hint="Required. After the deadline the activity closes; you can reopen it by moving the deadline.">
-                    <input className="input" type="datetime-local" value={v.due} onChange={(e) => setV({ ...v, due: e.target.value })} />
-                  </Field>
-                ) : null}
-                {msg ? msg.ok ? <div className="note"><Icon name="check" /><div>{msg.text}</div></div> : <ErrorNote message={msg.text} /> : null}
-                <button className="btn btn-primary" style={{ alignSelf: 'flex-start' }} onClick={() => void submit()} disabled={busy}>
-                  {busy ? 'Posting…' : isTask ? 'Post activity' : 'Post announcement'}
-                </button>
-              </div>
-            )}
-        </div>
-        <div className="card">
-          <CardHead title={isTask ? 'Posted activities' : 'Posted announcements'} sub={`${list.length} total`} />
-          {!posts.data ? (
-            <Loading />
-          ) : list.length ? (
-            <div className="list">
-              {pagePosts.map((p) => (
+  const renderPost = (p: Post) => (
                 <div key={p.id} id={`post-${p.id}`} className="post-entry">
                   <div className="list-item" style={{ alignItems: 'flex-start' }}>
                     <span className="ic">
@@ -360,6 +325,12 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
                           <span style={isClosed(p.due_at) ? { color: 'var(--danger)', fontWeight: 600 } : undefined}> · Due {fmtDateTime(p.due_at)}</span>
                         ) : null}
                       </small>
+                      {'turned_in' in p ? (
+                        <small style={{ display: 'block', color: 'var(--text-soft)' }}>
+                          {p.turned_in} of {p.enrolled} turned in · {p.done} of {p.enrolled} done
+                          {p.attachments?.length ? ` · ${p.attachments.length} file${p.attachments.length === 1 ? '' : 's'}` : ''}
+                        </small>
+                      ) : null}
                       <div className="post-actions">
                     {!isTask ? (
                       <button
@@ -385,6 +356,11 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
                           <Icon name="calendar" size={14} /> {p.due_at && isClosed(p.due_at) ? 'Reopen' : 'Change deadline'}
                         </button>
                       ) : null}
+                      {'turned_in' in p ? (
+                        <button className="btn btn-secondary btn-sm" type="button" onClick={() => setEditFor(p)}>
+                          <Icon name="edit" size={14} /> Edit
+                        </button>
+                      ) : null}
                       </>
                     )}
                     <button className="btn btn-ghost btn-sm post-delete" onClick={() => setDel({ id: p.id, title: p.title, attachments: 'attachments' in p ? p.attachments : [] })} aria-label={`Delete ${p.title}`}>
@@ -395,8 +371,126 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
                   </div>
                   {chatId === p.id ? <AnnouncementChat announcementId={p.id} kind={isTask ? 'activity' : 'announcement'} /> : null}
                 </div>
-              ))}
-              <Pager paging={postPaging} noun={isTask ? 'activities' : 'announcements'} />
+  );
+
+  return (
+    <>
+      <PageHeader
+        title={isTask ? 'Activities' : 'Announcements'}
+        subtitle={isTask ? 'Post activities with a deadline. Students turn in their work in the mobile app.' : 'Send a message to everyone enrolled in a class.'}
+      />
+      {classes.error ? <ErrorNote message={classes.error} /> : null}
+      <div className="grid grid-2-even" style={{ alignItems: 'start' }}>
+        <div className="card">
+            <CardHead title={isTask ? 'Post an activity' : 'Post an announcement'} />
+            {!classes.data ? (
+              <Loading />
+            ) : (
+              <div className="card-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <ClassSelect
+                  classes={classes.data}
+                  value={v.class_id}
+                  onChange={(class_id) => {
+                    setV({ ...v, class_id });
+                    setAlso((cur) => cur.filter((id) => id !== class_id));
+                    setChatId(null);
+                  }}
+                />
+                {classes.data.length > 1 ? (
+                  <Field label="Also post to (optional)" hint="Each section gets its own copy, with its own submissions and chats.">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {classes.data
+                        .filter((c) => c.id !== v.class_id)
+                        .map((c) => (
+                          <label key={c.id} className={`check-row${also.includes(c.id) ? ' on' : ''}`}>
+                            <input
+                              type="checkbox"
+                              checked={also.includes(c.id)}
+                              onChange={() => setAlso((cur) => (cur.includes(c.id) ? cur.filter((x) => x !== c.id) : [...cur, c.id]))}
+                            />
+                            <span>
+                              <b>{sectionLabel(c)}</b>
+                              <small>{c.title}</small>
+                            </span>
+                          </label>
+                        ))}
+                    </div>
+                  </Field>
+                ) : null}
+                <Field label="Title">
+                  <input className="input" value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder={isTask ? 'e.g. Lab Activity 3 – Flexbox' : 'e.g. No class on Friday'} />
+                </Field>
+                <Field label={isTask ? 'Instructions (optional)' : 'Message'}>
+                  <textarea className="textarea" value={v.body} onChange={(e) => setV({ ...v, body: e.target.value })} />
+                </Field>
+                {isTask ? (
+                  <Field label="Attachments (optional)" hint={`PDF, Word, PowerPoint, Excel, images or ZIP · up to ${MAX_FILE_MB} MB each`}>
+                    <input
+                      key={fileKey}
+                      className="input"
+                      type="file"
+                      multiple
+                      accept={ACCEPT_FILES}
+                      onChange={(e) => setFiles([...files, ...Array.from(e.target.files ?? [])])}
+                    />
+                  </Field>
+                ) : null}
+                {isTask && files.length ? (
+                  <div className="attach-list">
+                    {files.map((f, i) => (
+                      <span key={i} className="attach-chip">
+                        <Icon name="clipboard" size={13} /> {f.name} <small>{fmtSize(f.size)}</small>
+                        <button type="button" onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}>
+                          <Icon name="x" size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                {isTask ? (
+                  <Field label="Deadline" required hint="Required. After the deadline the activity closes; you can reopen it by moving the deadline.">
+                    <input className="input" type="datetime-local" value={v.due} onChange={(e) => setV({ ...v, due: e.target.value })} />
+                  </Field>
+                ) : null}
+                {msg ? msg.ok ? <div className="note"><Icon name="check" /><div>{msg.text}</div></div> : <ErrorNote message={msg.text} /> : null}
+                <button className="btn btn-primary" style={{ alignSelf: 'flex-start' }} onClick={() => void submit()} disabled={busy}>
+                  {busy
+                    ? 'Posting…'
+                    : also.filter((id) => id !== v.class_id).length
+                      ? `Post to ${also.filter((id) => id !== v.class_id).length + 1} sections`
+                      : isTask
+                        ? 'Post activity'
+                        : 'Post announcement'}
+                </button>
+              </div>
+            )}
+        </div>
+        <div className="card">
+          <CardHead title={isTask ? 'Posted activities' : 'Posted announcements'} sub={`${list.length} total`} />
+          {!posts.data ? (
+            <Loading />
+          ) : list.length ? (
+            <div className="list">
+              {pagePosts.length ? pagePosts.map(renderPost) : <div className="card-pad"><small>{isTask ? "No open activities. Closed ones are in History." : "No recent announcements. Older ones are in History."}</small></div>}
+              {current.length ? <Pager paging={postPaging} noun={isTask ? "activities" : "announcements"} /> : null}
+              {history.length ? (
+                <>
+                  <button type="button" className="history-toggle" aria-expanded={showHistory} onClick={() => setShowHistory((x) => !x)}>
+                    <Icon name="clock" size={16} />
+                    <span className="grow">
+                      <b>History ({history.length})</b>
+                      <small>{isTask ? "Closed activities · open Submissions to see who turned in" : "Announcements older than a week"}</small>
+                    </span>
+                    <Icon name="chevronDown" size={16} />
+                  </button>
+                  {showHistory ? (
+                    <>
+                      {pageHistory.map(renderPost)}
+                      <Pager paging={historyPaging} noun={isTask ? "activities" : "announcements"} />
+                    </>
+                  ) : null}
+                </>
+              ) : null}
             </div>
           ) : (
             <Empty icon={isTask ? 'edit' : 'megaphone'} title={isTask ? 'No activities yet' : 'No announcements yet'} />
@@ -404,6 +498,17 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
         </div>
       </div>
       {subsFor ? <SubmissionsModal assignment={subsFor} onClose={() => setSubsFor(null)} /> : null}
+      {editFor ? (
+        <EditActivityModal
+          activity={editFor}
+          classLabel={classLabel(clsOf(editFor.class_id))}
+          onClose={() => setEditFor(null)}
+          onSaved={async () => {
+            setEditFor(null);
+            await posts.refresh();
+          }}
+        />
+      ) : null}
       {dueFor ? (
         <DeadlineModal
           activity={dueFor}
@@ -433,6 +538,89 @@ function PostsPage({ kind }: { kind: 'assignments' | 'announcements' }) {
 }
 
 const isClosed = (dueAt: string) => Date.now() > new Date(dueAt).getTime();
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Edit a posted activity (title, instructions, deadline, files), the same as Edit activity on mobile. */
+function EditActivityModal({ activity, classLabel, onClose, onSaved }: { activity: AssignmentRow; classLabel: string; onClose: () => void; onSaved: () => void }) {
+  const [title, setTitle] = useState(activity.title);
+  const [body, setBody] = useState(activity.description ?? '');
+  const [due, setDue] = useState(toLocalInput(activity.due_at));
+  const [kept, setKept] = useState<Attachment[]>(activity.attachments ?? []);
+  const [added, setAdded] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const picked = due ? new Date(due) : null;
+  const wasClosed = !!activity.due_at && isClosed(activity.due_at);
+  const closedAfter = !!picked && picked.getTime() <= Date.now();
+
+  const save = async () => {
+    if (!title.trim()) return setError('Give the activity a title.');
+    if (!picked || Number.isNaN(picked.getTime())) return setError('Set the deadline of the activity.');
+    const big = added.find((f) => f.size > MAX_FILE_MB * 1048576);
+    if (big) return setError(`“${big.name}” is larger than ${MAX_FILE_MB} MB.`);
+    setBusy(true);
+    setError(null);
+    try {
+      await updateAssignment(activity, { title, description: body, due_at: picked.toISOString() }, kept, added);
+      toast.success(wasClosed && !closedAfter ? 'Activity reopened' : 'Activity saved', closedAfter ? 'The deadline has passed, so it stays closed.' : `Students can turn in until ${fmtDateTime(picked.toISOString())}.`);
+      onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      title="Edit activity"
+      sub={classLabel}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn-secondary" type="button" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" type="button" onClick={() => void save()} disabled={busy}>
+            {busy ? (added.length ? 'Uploading files…' : 'Saving…') : 'Save changes'}
+          </button>
+        </>
+      }>
+      <Field label="Title" required>
+        <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+      </Field>
+      <Field label="Instructions (optional)">
+        <textarea className="textarea" value={body} onChange={(e) => setBody(e.target.value)} />
+      </Field>
+      <Field label="Deadline" required hint={closedAfter ? 'This time has passed: students can’t turn in. Pick a later time to reopen it.' : 'Students can turn in, update or unsubmit their work until this time.'}>
+        <input className="input" type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} />
+      </Field>
+      <Field label="Attachments" hint={`PDF, Word, PowerPoint, Excel, images or ZIP · up to ${MAX_FILE_MB} MB each`}>
+        <input className="input" type="file" multiple accept={ACCEPT_FILES} onChange={(e) => setAdded([...added, ...Array.from(e.target.files ?? [])])} />
+      </Field>
+      {kept.length || added.length ? (
+        <div className="attach-list">
+          {kept.map((a) => (
+            <span key={a.path} className="attach-chip">
+              <Icon name="clipboard" size={13} /> {a.name} <small>{fmtSize(a.size)}</small>
+              <button type="button" onClick={() => setKept(kept.filter((x) => x.path !== a.path))} aria-label={`Remove ${a.name}`}>
+                <Icon name="x" size={12} />
+              </button>
+            </span>
+          ))}
+          {added.map((f, i) => (
+            <span key={`new-${i}`} className="attach-chip">
+              <Icon name="upload" size={13} /> {f.name} <small>{fmtSize(f.size)} · new</small>
+              <button type="button" onClick={() => setAdded(added.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}>
+                <Icon name="x" size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {error ? <ErrorNote message={error} /> : null}
+    </Modal>
+  );
+}
 
 
 /** Change an activity's deadline. A closed activity reopens when the deadline is moved later. */

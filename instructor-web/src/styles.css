@@ -398,6 +398,16 @@ a.list-item:hover, button.list-item:hover { background: var(--hover-bg); }
 .list-item b.post-title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; flex: 1 1 180px; min-width: 0; }
 .post-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .post-actions .post-delete { margin-left: auto; }
+/* "History (12)": closed activities / older announcements, folded away like on mobile. */
+.history-toggle { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 20px; border: 0; border-top: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.history-toggle:hover { background: var(--primary-tint); }
+.history-toggle .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.history-toggle small { color: var(--text-soft); }
+.history-toggle[aria-expanded='true'] > :last-child { transform: rotate(180deg); }
+.sub-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.sub-stats > div { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.sub-stats small { color: var(--text-soft); }
+.sub-stats b { font-size: calc(20px * var(--text-scale)); font-variant-numeric: tabular-nums; }
 .announcement-chat { margin: 0 20px 14px 66px; padding: 14px; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line); background: var(--bg); }
 .announcement-chat-head, .announcement-chat-message header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .announcement-chat-head b, .announcement-chat-message header b { color: var(--primary); font-size: calc(12.5px * var(--text-scale)); }

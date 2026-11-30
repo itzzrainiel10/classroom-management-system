@@ -241,13 +241,35 @@ export async function gradeAttempt(attemptId: string, scores: Record<string, num
 
 /* ---------- Assignments (tasks) & announcements ---------- */
 
+/** An activity with the same counts the mobile app shows: students done, turned in, and enrolled. */
+export type AssignmentRow = Assignment & { done: number; turned_in: number; enrolled: number };
+
 export async function fetchPosts(classIds: string[]) {
-  if (!classIds.length) return { assignments: [] as Assignment[], announcements: [] as Announcement[] };
-  const [a, n] = await Promise.all([
+  if (!classIds.length) return { assignments: [] as AssignmentRow[], announcements: [] as Announcement[] };
+  const [a, n, roster] = await Promise.all([
     supabase.from('assignments').select('*').in('class_id', classIds).order('created_at', { ascending: false }),
     supabase.from('announcements').select('*').in('class_id', classIds).order('created_at', { ascending: false }),
+    supabase.from('class_students').select('class_id').in('class_id', classIds),
   ]);
-  return { assignments: must(a) as Assignment[], announcements: must(n) as Announcement[] };
+  const list = must(a) as Assignment[];
+  const enrolled = new Map<string, number>();
+  for (const r of must(roster) as { class_id: string }[]) enrolled.set(r.class_id, (enrolled.get(r.class_id) ?? 0) + 1);
+  const done = new Map<string, number>();
+  const turnedIn = new Map<string, number>();
+  if (list.length) {
+    const ids = list.map((x) => x.id);
+    const [c, s] = await Promise.all([
+      supabase.from('assignment_completions').select('assignment_id').in('assignment_id', ids),
+      supabase.from('assignment_submissions').select('assignment_id').in('assignment_id', ids),
+    ]);
+    // Counts are extra: leave them at 0 if a table isn't there yet.
+    if (!c.error) for (const r of c.data as { assignment_id: string }[]) done.set(r.assignment_id, (done.get(r.assignment_id) ?? 0) + 1);
+    if (!s.error) for (const r of s.data as { assignment_id: string }[]) turnedIn.set(r.assignment_id, (turnedIn.get(r.assignment_id) ?? 0) + 1);
+  }
+  return {
+    assignments: list.map((x) => ({ ...x, done: done.get(x.id) ?? 0, turned_in: turnedIn.get(x.id) ?? 0, enrolled: enrolled.get(x.class_id) ?? 0 })),
+    announcements: must(n) as Announcement[],
+  };
 }
 
 export async function fetchAnnouncementMessages(announcementId: string): Promise<AnnouncementMessage[]> {
@@ -371,20 +393,62 @@ export const ACCEPT_FILES = '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.jp
  */
 export async function postAssignment(v: { class_id: string; title: string; description: string; due_at: string | null }, files: File[] = []) {
   const id = crypto.randomUUID();
-  const attachments: Attachment[] = [];
+  const attachments = await uploadAssignmentFiles(v.class_id, id, files);
+  try {
+    must(await supabase.from('assignments').insert({ id, ...v, title: v.title.trim(), description: v.description.trim(), attachments }).select('id'));
+  } catch (e) {
+    await removeAssignmentFiles(attachments);
+    throw e;
+  }
+}
+
+/** Uploads files to <class>/<assignment>/…; if one fails, the ones already uploaded are removed. */
+async function uploadAssignmentFiles(classId: string, assignmentId: string, files: File[]): Promise<Attachment[]> {
+  const out: Attachment[] = [];
   try {
     for (const f of files) {
       const safe = f.name.replace(/[^\w.-]+/g, '_').slice(-80) || 'file';
-      const p = `${v.class_id}/${id}/${Date.now()}-${safe}`;
+      const p = `${classId}/${assignmentId}/${Date.now()}-${safe}`;
       const { error } = await supabase.storage.from('assignment-files').upload(p, f, { contentType: f.type || 'application/octet-stream', upsert: false });
       if (error) throw new Error(`“${f.name}” didn’t upload: ${error.message}`);
-      attachments.push({ path: p, name: f.name, size: f.size, type: f.type });
+      out.push({ path: p, name: f.name, size: f.size, type: f.type });
     }
-    must(await supabase.from('assignments').insert({ id, ...v, title: v.title.trim(), description: v.description.trim(), attachments }).select('id'));
   } catch (e) {
-    if (attachments.length) await supabase.storage.from('assignment-files').remove(attachments.map((a) => a.path));
+    await removeAssignmentFiles(out);
     throw e;
   }
+  return out;
+}
+
+async function removeAssignmentFiles(items: Attachment[]) {
+  if (items.length) await supabase.storage.from('assignment-files').remove(items.map((a) => a.path));
+}
+
+/**
+ * Edits a posted activity, like the mobile app's Edit activity: title, instructions, deadline and
+ * files (`kept` stay, `added` are uploaded, the rest are deleted). A later deadline reopens it.
+ */
+export async function updateAssignment(
+  a: { id: string; class_id: string; attachments?: Attachment[] },
+  v: { title: string; description: string; due_at: string },
+  kept: Attachment[],
+  added: File[],
+) {
+  const uploaded = await uploadAssignmentFiles(a.class_id, a.id, added);
+  try {
+    must(
+      await supabase
+        .from('assignments')
+        .update({ title: v.title.trim(), description: v.description.trim(), due_at: v.due_at, attachments: [...kept, ...uploaded] })
+        .eq('id', a.id)
+        .select('id'),
+    );
+  } catch (e) {
+    await removeAssignmentFiles(uploaded);
+    throw e;
+  }
+  const keptPaths = new Set(kept.map((k) => k.path));
+  await removeAssignmentFiles((a.attachments ?? []).filter((x) => !keptPaths.has(x.path))).catch(() => {});
 }
 
 /** Moves an activity's deadline. Students can turn in until it, so a later deadline reopens a closed activity. */

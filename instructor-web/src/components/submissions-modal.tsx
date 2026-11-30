@@ -60,6 +60,38 @@ export function SubmissionsModal({ assignment, onClose }: { assignment: { id: st
       {!subs && !err ? <Loading /> : null}
       {subs ? (
         <>
+          <div className={`note${past ? ' gold' : ''}`} style={{ marginBottom: 12 }}>
+            <Icon name={past ? 'clock' : 'checkCircle'} />
+            <div>
+              {past ? (
+                <>
+                  <b>Closed.</b> The deadline has passed, so students can no longer turn in or change their work. Use “Reopen” to move the deadline.
+                </>
+              ) : (
+                <>
+                  <b>Open for submissions</b> until {fmtDateTime(assignment.due_at)}.
+                </>
+              )}
+            </div>
+          </div>
+          <div className="sub-stats">
+            <div>
+              <small>Turned in</small>
+              <b>
+                {subs.length}/{roster.length}
+              </b>
+            </div>
+            <div>
+              <small>Late</small>
+              <b>{subs.filter((s) => s.late).length}</b>
+            </div>
+            <div>
+              <small>Reviewed</small>
+              <b>
+                {subs.filter((s) => s.reviewed_at).length}/{subs.length}
+              </b>
+            </div>
+          </div>
           <div className="view-toggle" style={{ marginBottom: 12 }}>
             <button type="button" className={tab === 'in' ? 'on' : ''} onClick={() => setTab('in')}>
               Turned in ({subs.length})

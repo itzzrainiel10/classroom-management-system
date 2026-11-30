@@ -20,13 +20,14 @@ const CATEGORIES: Record<string, string> = {
   assessment: 'Assessments',
   enrollment: 'Enrollment',
   class: 'Classes',
-  assignment: 'Assignments',
+  assignment: 'Activities & submissions',
   announcement: 'Announcements',
   schedule: 'Schedules',
   user: 'Users',
   sign_in: 'Sign-ins',
   attendance: 'Attendance',
   verification: 'Verification',
+  settings: 'Semesters',
 };
 
 export default function ActivityLog() {
@@ -114,7 +115,7 @@ export default function ActivityLog() {
                     <td>{cap(a.actor_role)}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(a.created_at)}</td>
                     <td>
-                      <span className={`badge ${/fail/i.test(a.result) ? 'red' : /pending|invited|returned/i.test(a.result) ? 'gold' : 'green'}`}>{a.result}</span>
+                      <span className={`badge ${/fail|deleted|rejected|suspended|late/i.test(a.result) ? 'red' : /pending|invited|returned|waiting|draft|to review|unsubmitted/i.test(a.result) ? 'gold' : 'green'}`}>{a.result}</span>
                     </td>
                   </tr>
                 ))}

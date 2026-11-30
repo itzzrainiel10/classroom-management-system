@@ -8,10 +8,15 @@ import { fetchActivity, nameOf, useData, userRows, type Activity } from '../serv
 import { fmtClock, fmtNum, fmtTime, fmtToday, semesterRange, startOfDay } from '../services/format';
 import { fetchRenewals } from '../services/renewals';
 
-export const activityIcon = (a: Pick<Activity, 'category'>): IconName =>
-  (({ assessment: 'clipboard', enrollment: 'users', class: 'book', assignment: 'edit', announcement: 'megaphone', schedule: 'calendar', user: 'user', sign_in: 'login', verification: 'shield', attendance: 'checkCircle' }) as Record<string, IconName>)[a.category] ?? 'activity';
+export const activityIcon = (a: Pick<Activity, 'category'> & { action?: string }): IconName => {
+  const action = a.action ?? '';
+  if (/deleted/i.test(action)) return 'trash';
+  if (/turned in|submission/i.test(action)) return 'download';
+  if (/reopened|deadline/i.test(action)) return 'clock';
+  return (({ assessment: 'clipboard', enrollment: 'users', class: 'book', assignment: 'edit', announcement: 'megaphone', schedule: 'calendar', user: 'user', sign_in: 'login', verification: 'shield', attendance: 'checkCircle', settings: 'school' }) as Record<string, IconName>)[a.category] ?? 'activity';
+};
 
-const LEARNING = new Set(['assessment', 'assignment', 'announcement', 'schedule', 'enrollment', 'class']);
+const LEARNING = new Set(['assessment', 'assignment', 'announcement', 'schedule', 'enrollment', 'class', 'attendance']);
 
 const QUICK: { to: string; label: string; icon: IconName }[] = [
   { to: '/admin/instructor-verification', label: 'Review applications', icon: 'shield' },
@@ -187,7 +192,7 @@ export default function Overview() {
 
       <div className="grid grid-2">
         <div className="card">
-          <CardHead title="Learning activity" sub="Last 7 days · quizzes, assignments, announcements, enrollment and schedules" />
+          <CardHead title="Learning activity" sub="Last 7 days · quizzes, activities and turned-in work, announcements, attendance, enrollment and schedules" />
           {activity ? <ColumnChart data={days} unit="events" /> : <div className="card-pad"><Loading rows={2} /></div>}
         </div>
         <div className="card">
