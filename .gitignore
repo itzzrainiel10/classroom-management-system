@@ -46,3 +46,6 @@ example
 .env
 .env.*
 !.env.example
+
+# Firebase service account key (upload to EAS only, never commit)
+*firebase-adminsdk*.json

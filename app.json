@@ -14,6 +14,7 @@
     },
     "android": {
       "package": "ph.edu.cvsu.cms",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#2C574B",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

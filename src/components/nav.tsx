@@ -15,6 +15,8 @@ export const headerOptions = () =>
     headerTintColor: colors.primary,
     headerTitleStyle: { fontWeight: '700', fontSize: 17 * getA11y().scale, color: colors.text },
     headerShadowVisible: false,
+    // The title follows the app's own text size only (Settings → Accessibility), not the phone's.
+    headerTitleAllowFontScaling: false,
     headerBackButtonDisplayMode: 'minimal',
     contentStyle: { backgroundColor: colors.background },
   }) as const;
@@ -37,6 +39,8 @@ export function useTabOptions(): ComponentProps<typeof Tabs>['screenOptions'] {
       tabBarInactiveTintColor: colors.muted,
       tabBarStyle: { backgroundColor: colors.card, borderTopWidth: 0, paddingTop: 6, paddingBottom: pad, height: Math.round(52 + 14 * (scale - 1)) + 6 + pad, ...shadow.md },
       tabBarLabelStyle: { fontWeight: '700', fontSize: 11 * scale, letterSpacing: 0.2 },
+      // Labels follow the app's text size; the phone's font setting would cut them off on 5 tabs.
+      tabBarAllowFontScaling: false,
       sceneStyle: { backgroundColor: colors.background },
     };
   };

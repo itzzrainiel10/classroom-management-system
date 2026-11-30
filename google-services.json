@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "971047081069",
+    "project_id": "cvsu-cms-push",
+    "storage_bucket": "cvsu-cms-push.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:971047081069:android:f3a61a08aab21a40e01b64",
+        "android_client_info": {
+          "package_name": "ph.edu.cvsu.cms"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDNeOUOO4ZYtWXOvkudYLy0xTQEEy3wrPg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
