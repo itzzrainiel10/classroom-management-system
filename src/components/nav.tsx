@@ -5,6 +5,8 @@ import type { ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, getA11y, shadow, useThemeVersion } from '@/constants/theme';
+import { useRemote } from '@/hooks/use-remote';
+import { fetchUnreadCount } from '@/lib/messages';
 
 /** Header look for stack screens. A function, so it always uses the current theme and text size. */
 export const headerOptions = () =>
@@ -52,6 +54,12 @@ const NESTED = new Set(['student', 'instructor', '(tabs)']);
 /** Pass as `screenLayout` on every navigator. */
 export const screenLayout = ({ route, children }: { route: { name: string }; children: ReactElement }) =>
   NESTED.has(route.name) ? children : <ThemedScreen>{children}</ThemedScreen>;
+
+/** Unread private messages for the Messages tab's badge (undefined = no badge). */
+export function useMessagesBadge(): string | undefined {
+  const { data } = useRemote('unread-messages', fetchUnreadCount);
+  return data ? (data > 99 ? '99+' : String(data)) : undefined;
+}
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 export const tabIcon =

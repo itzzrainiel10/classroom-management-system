@@ -13,7 +13,6 @@ import { Caption, Card, Label, OfflineNote, OnPrimary, Screen, Bleed } from '@/c
 import { colors, radius, shadow, themed } from '@/constants/theme';
 import { useRemote } from '@/hooks/use-remote';
 import { useSeen } from '@/hooks/use-seen';
-import { fetchUnreadCount } from '@/lib/messages';
 import { doneMark, useStudentHome } from '@/hooks/use-student';
 import { useOutbox } from '@/lib/outbox';
 import { useAuth } from '@/lib/auth';
@@ -27,7 +26,6 @@ export default function StudentHome() {
   const { data, offline, savedAt, refresh } = useStudentHome();
   const renewal = useRenewalState();
   const { save } = useOutbox();
-  const unreadMessages = useRemote('unread-messages', fetchUnreadCount);
   const seenClasses = useSeen('classes');
   const seenQuizzes = useSeen('quizzes');
   const seenAssignments = useSeen('assignments');
@@ -182,7 +180,6 @@ export default function StudentHome() {
         <Label>Your menu</Label>
         <View style={{ gap: 10 }}>
           <MenuRow icon="document-text" title="Activities" body="Turn in your work and keep track of deadlines." onPress={() => router.push('/student/assignments')} badge={badge(newAssignments)} />
-          <MenuRow icon="chatbubbles" title="Messages" body="Talk privately with your instructors." onPress={() => router.push('/messages')} badge={unreadMessages.data ? `${unreadMessages.data > 99 ? '99+' : unreadMessages.data} new` : undefined} />
           <MenuRow icon="megaphone" title="Announcements" body="The latest from your instructor." onPress={() => router.push('/student/announcements')} badge={badge(newAnnouncements)} />
           <MenuRow icon="checkmark-done" title="Attendance" body="Your attendance in each class." onPress={() => router.push('/student/attendance')} />
         </View>

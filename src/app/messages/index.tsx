@@ -5,7 +5,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 
+import { SafeAreaView } from 'react-native-safe-area-context';
+
 import { Avatar } from '@/components/avatar';
+import { TabHero } from '@/components/hero';
 import { MenuSheet } from '@/components/menu-sheet';
 import { Caption, Empty, Label, Loading, OfflineNote, Screen, Segmented } from '@/components/ui';
 import { colors, radius, themed } from '@/constants/theme';
@@ -13,8 +16,16 @@ import { useRemote } from '@/hooks/use-remote';
 import { useAuth } from '@/lib/auth';
 import { deleteConversation, fetchConversations, roleLabel, searchMessages, setArchived, shortTime, type Conversation } from '@/lib/messages';
 
-/** Conversation list: search, inbox / archived, unread counts. Updates live. */
+/** Opened as its own page (e.g. from a link); the Messages tab in the bottom bar uses ConversationList. */
 export default function Conversations() {
+  return <ConversationList />;
+}
+
+/**
+ * Conversation list: search, inbox / archived, unread counts. Updates live. `inTab`: shown as the
+ * Messages tab of the bottom bar, with the same green header as the other tabs.
+ */
+export function ConversationList({ inTab = false }: { inTab?: boolean }) {
   const { userId, role } = useAuth();
   const { data, loading, offline, savedAt, refresh } = useRemote('conversations', fetchConversations);
   const [tab, setTab] = useState<'inbox' | 'archived'>('inbox');
@@ -41,17 +52,21 @@ export default function Conversations() {
   const archivedCount = (data ?? []).filter((c) => c.archived && !!c.last_message_at).length;
   const byId = new Map((data ?? []).map((c) => [c.id, c]));
 
-  return (
+  const page = (
     <Screen onRefresh={refresh}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <Pressable onPress={() => router.push('/messages/new')} hitSlop={10} accessibilityRole="button" accessibilityLabel="New message">
-              <Ionicons name="create-outline" size={24} color={colors.primary} />
-            </Pressable>
-          ),
-        }}
-      />
+      {inTab ? (
+        <TabHero role={role === 'student' ? 'student' : 'instructor'} title="Messages" subtitle={role === 'student' ? 'Talk privately with your instructors and classmates' : 'Private messages from your students'} />
+      ) : (
+        <Stack.Screen
+          options={{
+            headerRight: () => (
+              <Pressable onPress={() => router.push('/messages/new')} hitSlop={10} accessibilityRole="button" accessibilityLabel="New message">
+                <Ionicons name="create-outline" size={24} color={colors.primary} />
+              </Pressable>
+            ),
+          }}
+        />
+      )}
       <OfflineNote show={offline} savedAt={savedAt} />
       <View style={styles.search}>
         <Ionicons name="search" size={18} color={colors.muted} />
@@ -116,6 +131,13 @@ export default function Conversations() {
         <Text style={styles.newText}>New message</Text>
       </Pressable>
     </Screen>
+  );
+  return inTab ? (
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.primary }} edges={['top']}>
+      {page}
+    </SafeAreaView>
+  ) : (
+    page
   );
 }
 

@@ -4,7 +4,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { HeroBackdrop, HeroLogoWatermark, HeroTopBar } from '@/components/hero';
 import { MenuRow } from '@/components/menu-row';
-import { fetchUnreadCount } from '@/lib/messages';
 import { TermBanner, termPhase, useTimetable, weeklyHours } from '@/components/official-schedule';
 import { RenewalCardView, useRenewalState } from '@/components/renewal-card';
 import { SemesterEndedCard, useSemesterEnded } from '@/components/semester';
@@ -106,7 +105,6 @@ export default function InstructorHome() {
         <View style={{ gap: 10 }}>
           <MenuRow icon="create" title="Create Quiz / Exams" body="Build an assessment for your class." onPress={() => router.push('/instructor/quiz/new')} />
           <MenuRow icon="document-attach" title="Post Activities" body="Share the next learning activity, with a deadline." onPress={() => router.push('/instructor/assignment')} />
-          <MessagesRow />
           <MenuRow icon="megaphone" title="Announcements" body="Post official announcements to your classes." onPress={() => router.push('/instructor/announcement')} />
           <MenuRow icon="checkmark-done" title="Attendance" body="Mark students present or absent." onPress={() => router.push('/instructor/attendance')} />
           <MenuRow icon="scan" title="OMR Scanner" body="Grade paper answer sheets with the camera." onPress={() => router.push('/instructor/omr')} />
@@ -135,8 +133,3 @@ const styles = themed(() => StyleSheet.create({
   statL: { fontSize: 12, color: colors.textSoft, fontWeight: '600' },
 }));
 
-/** Messages with the unread count (live). */
-function MessagesRow() {
-  const { data } = useRemote('unread-messages', fetchUnreadCount);
-  return <MenuRow icon="chatbubbles" title="Messages" body="Private messages from your students." onPress={() => router.push('/messages')} badge={data ? `${data > 99 ? '99+' : data} new` : undefined} />;
-}
