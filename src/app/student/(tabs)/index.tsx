@@ -124,7 +124,8 @@ export default function StudentHome() {
                     <Text style={styles.taskTitle} numberOfLines={1}>
                       {t.title}
                     </Text>
-                    <Caption numberOfLines={1}>
+                    {/* Two lines: on narrow phones the deadline wraps instead of being cut off. */}
+                    <Caption numberOfLines={2}>
                       {t.kind}
                       {t.cls ? ` · ${t.cls}` : ''} · <Text style={t.late ? { color: colors.danger } : undefined}>{t.when}</Text>
                     </Caption>

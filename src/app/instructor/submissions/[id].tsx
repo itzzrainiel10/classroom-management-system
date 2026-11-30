@@ -51,7 +51,8 @@ export default function AssignmentSubmissions() {
           <Button title="Reopen · change deadline" icon="lock-open-outline" small onPress={() => router.push({ pathname: '/instructor/assignment', params: { id: assignment.id } })} />
         </Card>
       ) : (
-        <Row style={{ justifyContent: 'space-between' }}>
+        // Wraps on narrow phones so the button never runs off the screen.
+        <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 6 }}>
           <Pill label="Open for submissions" tone="green" icon="lock-open" />
           <Button title="Change deadline" icon="calendar-outline" variant="ghost" small onPress={() => router.push({ pathname: '/instructor/assignment', params: { id: assignment.id } })} />
         </Row>
