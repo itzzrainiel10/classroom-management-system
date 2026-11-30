@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack, Tabs } from 'expo-router';
 import { Fragment, type ComponentProps, type ReactElement } from 'react';
 import type { ColorValue } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, getA11y, shadow, useThemeVersion } from '@/constants/theme';
 
@@ -18,14 +19,26 @@ export const headerOptions = () =>
 
 export const stackOptions: ComponentProps<typeof Stack>['screenOptions'] = () => headerOptions();
 
-export const tabOptions: ComponentProps<typeof Tabs>['screenOptions'] = () => ({
-  headerShown: false,
-  tabBarActiveTintColor: colors.primary,
-  tabBarInactiveTintColor: colors.muted,
-  tabBarStyle: { backgroundColor: colors.card, borderTopWidth: 0, paddingTop: 6, ...shadow.md },
-  tabBarLabelStyle: { fontWeight: '700', fontSize: 11 * getA11y().scale, letterSpacing: 0.2 },
-  sceneStyle: { backgroundColor: colors.background },
-});
+/**
+ * Bottom tab bar options. The app is drawn edge-to-edge, so the bar's height and bottom padding
+ * include the phone's own bottom bar (home indicator / ◁ ○ □ buttons); otherwise the icons and
+ * labels sit too low, half under it. Taller with bigger text so the labels aren't cut off.
+ */
+export function useTabOptions(): ComponentProps<typeof Tabs>['screenOptions'] {
+  const { bottom } = useSafeAreaInsets();
+  return () => {
+    const scale = getA11y().scale;
+    const pad = Math.max(bottom, 8);
+    return {
+      headerShown: false,
+      tabBarActiveTintColor: colors.primary,
+      tabBarInactiveTintColor: colors.muted,
+      tabBarStyle: { backgroundColor: colors.card, borderTopWidth: 0, paddingTop: 6, paddingBottom: pad, height: Math.round(52 + 14 * (scale - 1)) + 6 + pad, ...shadow.md },
+      tabBarLabelStyle: { fontWeight: '700', fontSize: 11 * scale, letterSpacing: 0.2 },
+      sceneStyle: { backgroundColor: colors.background },
+    };
+  };
+}
 
 /** Re-draws a screen when the theme or text size changes (navigation history is kept). */
 function ThemedScreen({ children }: { children: ReactElement }) {

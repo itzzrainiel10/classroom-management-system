@@ -18,6 +18,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, onAccent, radius, shadow, text, themed } from '@/constants/theme';
 import { phDigits, phLocal, phStored } from '@/lib/phone';
@@ -77,6 +78,9 @@ export function Screen({
   // on Android we add the keyboard's height as space, so every field can be scrolled into view.
   const kb = useKeyboardHeight();
   const androidKb = Platform.OS === 'android' ? kb : 0;
+  // The phone's own bottom bar (home indicator, or Android's ◁ ○ □ buttons) is drawn over the app:
+  // keep the bottom bar and the end of the page above it.
+  const { bottom: safeBottom } = useSafeAreaInsets();
   // Narrower padding on small phones; on tablets / the web the content stays a centred column.
   const { gutter } = useLayout();
 
@@ -132,7 +136,7 @@ export function Screen({
         }}
         scrollEventThrottle={16}
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.screenContent, { paddingHorizontal: gutter, paddingTop: gutter }, centered(CONTENT_MAX + gutter * 2), androidKb && !footer ? { paddingBottom: 56 + androidKb } : null]}
+        contentContainerStyle={[styles.screenContent, { paddingHorizontal: gutter, paddingTop: gutter }, centered(CONTENT_MAX + gutter * 2), !footer ? { paddingBottom: androidKb ? 56 + androidKb : Math.max(56, 40 + safeBottom) } : null]}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         contentInsetAdjustmentBehavior="automatic"
@@ -143,7 +147,7 @@ export function Screen({
       </ScrollView>
       {/* The bottom bar (Save, Submit…) sits just above the keyboard while it is open. */}
       {footer ? (
-        <View style={[styles.footer, kb ? { paddingBottom: kb + 12 } : null]} onLayout={(e) => (footerH.current = e.nativeEvent.layout.height)}>
+        <View style={[styles.footer, { paddingBottom: kb ? kb + 12 : Math.max(16, safeBottom + 12) }]} onLayout={(e) => (footerH.current = e.nativeEvent.layout.height)}>
           <View style={centered(CONTENT_MAX)}>{footer}</View>
         </View>
       ) : null}

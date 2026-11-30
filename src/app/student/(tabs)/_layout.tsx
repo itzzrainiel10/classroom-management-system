@@ -1,10 +1,11 @@
 import { Tabs } from 'expo-router';
 
-import { tabIcon, screenLayout, tabOptions } from '@/components/nav';
+import { tabIcon, screenLayout, useTabOptions } from '@/components/nav';
 import { useThemeVersion } from '@/constants/theme';
 
 export default function StudentTabs() {
   useThemeVersion(); // re-apply tab bar colors after a theme change
+  const tabOptions = useTabOptions();
   return (
     <Tabs screenOptions={tabOptions} screenLayout={screenLayout}>
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: tabIcon('home') }} />

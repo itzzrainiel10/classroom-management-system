@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import { router, type Href } from 'expo-router';
 import { Children, Fragment, useState, type ReactNode } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Label, Screen, Segmented, type IconName } from '@/components/ui';
 import { TEXT_SCALES, colors, radius, resetA11y, setA11y, shadow, themed, useA11y, type ThemeChoice } from '@/constants/theme';
@@ -16,6 +17,7 @@ import { useLayout } from '@/lib/responsive';
  * Sign out set apart at the bottom — the same layout as the websites' profile menu.
  */
 export default function Settings() {
+  const insets = useSafeAreaInsets();
   const { height } = useLayout();
   const { fullName, email, role, signOut } = useAuth();
   const renewal = useRemote('my-renewal', fetchMyRenewal).data;
@@ -102,7 +104,7 @@ export default function Settings() {
       <Text style={styles.version}>CvSU Classroom Management System · v{Constants.expoConfig?.version ?? '1.0.0'}</Text>
       <Modal visible={sheet} transparent animationType="slide" onRequestClose={() => setSheet(false)} statusBarTranslucent>
         <Pressable style={styles.sheetBackdrop} onPress={() => setSheet(false)} accessibilityLabel="Close accessibility" />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(34, insets.bottom + 16) }]}>
           <View style={styles.sheetGrip} />
           <View style={styles.sheetHead}>
             <Text style={styles.sheetTitle}>Accessibility</Text>
