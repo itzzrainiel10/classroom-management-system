@@ -2,6 +2,7 @@ import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
+import { startTableLabels } from './components/table-labels';
 import { Toaster } from './components/toast';
 import { Loading } from './components/ui';
 import { InstructorLayout } from './layouts/InstructorLayout';
@@ -45,6 +46,8 @@ function RequireInstructor({ children }: { children: ReactNode }) {
   if (status !== 'signed-in' || !isInstructor) return <Navigate to="/login" replace />;
   return children;
 }
+
+startTableLabels();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

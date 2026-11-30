@@ -1102,3 +1102,52 @@ html[data-contrast='high'] .badge { outline: 1px solid currentColor; }
 @media (max-width: 380px) {
   .grid-4, .grid-6, .quick { grid-template-columns: 1fr; }
 }
+
+/* ============ Drop-downs never wider than the screen ============
+   A select sized to its content (width: auto) grows to its longest option, e.g. a long class name,
+   and pushed the page sideways on phones. It now stops at the width available. */
+.select { max-width: 100%; text-overflow: ellipsis; }
+.row > .select, .row > label, .row-wrap > * { max-width: 100%; min-width: 0; }
+@media (max-width: 560px) {
+  .row > label.row { flex: 1 1 100%; }
+  .row > label.row > .select, .card-head .select { flex: 1 1 auto; min-width: 0 !important; width: 100% !important; }
+  .card-head .row-wrap { width: 100%; }
+}
+
+/* ============ Tables as cards on phones ============
+   Below 560px each row becomes a card: one line per column, the column name on the left (copied
+   from the header by table-labels.ts) and the value on the right; the first column is the card's
+   title and buttons sit at the bottom. Nothing has to be scrolled sideways any more. */
+@media (max-width: 560px) {
+  .table-wrap > table.has-labels,
+  .table-wrap > table.has-labels > tbody,
+  .table-wrap > table.has-labels > tbody > tr { display: block; width: 100%; }
+  .table-wrap > table.has-labels > thead { display: none; }
+  .table-wrap > table.has-labels > tbody > tr { padding: 12px 16px; border-bottom: 1px solid var(--cell-line); }
+  .table-wrap > table.has-labels > tbody > tr:last-child { border-bottom: 0; }
+  .table-wrap > table.has-labels > tbody > tr:nth-child(even) { background: var(--row-alt); }
+  .table-wrap > table.has-labels > tbody > tr > td,
+  .table-wrap > table.has-labels > tbody > tr > th {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 4px 0; border: 0; background: transparent !important; box-shadow: none !important;
+    text-align: right; white-space: normal; overflow-wrap: anywhere; min-width: 0; width: auto !important;
+  }
+  .table-wrap > table.has-labels > tbody > tr > td::before,
+  .table-wrap > table.has-labels > tbody > tr > th::before {
+    content: attr(data-label); flex: 0 0 auto; max-width: 45%; text-align: left;
+    font-size: calc(12px * var(--text-scale)); font-weight: 600; color: var(--text-soft); text-transform: none; letter-spacing: 0;
+  }
+  .table-wrap > table.has-labels > tbody > tr > td[data-label='']::before { content: none; }
+  /* First column: the card's title, full width. */
+  .table-wrap > table.has-labels > tbody > tr > td:first-child { display: block; text-align: left; padding-bottom: 6px; font-size: calc(14.5px * var(--text-scale)); }
+  .table-wrap > table.has-labels > tbody > tr > td:first-child::before { content: none; }
+  /* A cell with only buttons: the buttons fill the card's width. */
+  .table-wrap > table.has-labels > tbody > tr > td[data-label=''] { justify-content: flex-end; flex-wrap: wrap; padding-top: 8px; }
+  .table-wrap > table.has-labels > tbody > tr > td[data-label=''] > .btn,
+  .table-wrap > table.has-labels > tbody > tr > td[data-label=''] > a.btn { flex: 1 1 auto; justify-content: center; }
+  /* Empty / loading rows that span the whole table stay centred. */
+  .table-wrap > table.has-labels > tbody > tr > td[colspan] { display: block; text-align: center; }
+  .table-wrap > table.has-labels > tbody > tr > td[colspan]::before { content: none; }
+}
+/* Pickers inside a card header (e.g. the class picker) shrink with the card instead of widening it. */
+.card-head > .row, .card-head > .row-wrap, .card-head > div { min-width: 0; max-width: 100%; }

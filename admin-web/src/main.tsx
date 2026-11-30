@@ -2,6 +2,7 @@ import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
+import { startTableLabels } from './components/table-labels';
 import { Toaster } from './components/toast';
 import { Loading } from './components/ui';
 import { AdminLayout } from './layouts/AdminLayout';
@@ -43,6 +44,8 @@ function LegacyRedirect() {
   const [, first, ...rest] = pathname.split('/');
   return <Navigate to={`/admin/${[LEGACY[first] ?? first, ...rest].join('/')}${search}`} replace />;
 }
+
+startTableLabels();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
