@@ -33,6 +33,9 @@ const NAV: NavItem[] = [
   { to: '/admin/semesters', label: 'Semesters', icon: 'calendar', group: 'System' },
 ];
 
+/** When the admin last looked at the bell (this browser). */
+const SEEN_KEY = 'cms.admin.notifications-seen';
+
 export function AdminLayout() {
   const { name, email, signOut } = useAuth();
   const [menu, setMenu] = useState<'profile' | 'bell' | null>(null);
@@ -71,6 +74,20 @@ export function AdminLayout() {
   // Recent activity is loaded only when the bell is opened (last 3 days).
   const bellOpen = menu === 'bell';
   const recent = useData(() => (bellOpen ? fetchActivity(new Date(Date.now() - 3 * 86400000).toISOString()) : Promise.resolve(null)), [bellOpen]);
+  // Notifications you have seen (the bell was opened and closed again) leave the bell; only newer
+  // ones show and count. They stay on the Applications & Renewals page and in the Activity log.
+  const [seenAt, setSeenAt] = useState(() => localStorage.getItem(SEEN_KEY) ?? '');
+  const openedAt = useRef<string | null>(null);
+  useEffect(() => {
+    if (bellOpen) openedAt.current = new Date().toISOString();
+    else if (openedAt.current) {
+      localStorage.setItem(SEEN_KEY, openedAt.current);
+      setSeenAt(openedAt.current);
+      openedAt.current = null;
+    }
+  }, [bellOpen]);
+  const newApps = pending.filter((a) => a.submitted_at > seenAt);
+  const newActivity = (recent.data ?? []).filter((a) => a.created_at > seenAt);
 
   useEffect(() => {
     setOpen(false);
@@ -157,17 +174,17 @@ export function AdminLayout() {
                 onClick={() => setMenu(bellOpen ? null : 'bell')}
                 aria-haspopup="menu"
                 aria-expanded={bellOpen}
-                aria-label={pending.length ? `Notifications, ${pending.length} applications waiting` : 'Notifications'}>
+                aria-label={newApps.length ? `Notifications, ${newApps.length} new applications` : 'Notifications'}>
                 <Icon name="bell" size={19} />
-                {pending.length ? <span className="bell-count">{pending.length > 9 ? '9+' : pending.length}</span> : null}
+                {newApps.length ? <span className="bell-count">{newApps.length > 9 ? '9+' : newApps.length}</span> : null}
               </button>
               {bellOpen ? (
                 <div className="dropdown notif-dropdown" role="menu">
                   <div className="dropdown-head">
                     <b>Needs your review</b>
                   </div>
-                  {pending.length ? (
-                    pending.slice(0, 4).map((a) => {
+                  {newApps.length ? (
+                    newApps.slice(0, 4).map((a) => {
                       const p = data?.profiles.find((x) => x.id === a.user_id);
                       return (
                         <Link key={a.user_id} to="/admin/instructor-verification" className="notif unread" role="menuitem">
@@ -181,9 +198,9 @@ export function AdminLayout() {
                       );
                     })
                   ) : (
-                    <div className="notif-empty">No instructor applications waiting.</div>
+                    <div className="notif-empty">{pending.length ? 'No new applications.' : 'No instructor applications waiting.'}</div>
                   )}
-                  {pending.length > 4 ? (
+                  {pending.length ? (
                     <Link to="/admin/instructor-verification" className="notif-all" role="menuitem">
                       Review all {pending.length} applications
                     </Link>
@@ -193,8 +210,8 @@ export function AdminLayout() {
                   </div>
                   {!recent.data ? (
                     <div className="notif-empty">Loading…</div>
-                  ) : recent.data.length ? (
-                    recent.data.slice(0, 5).map((a) => (
+                  ) : newActivity.length ? (
+                    newActivity.slice(0, 5).map((a) => (
                       <Link key={a.id} to="/admin/activity" className="notif" role="menuitem">
                         <span className="notif-dot" />
                         <span className="notif-text">
@@ -208,7 +225,7 @@ export function AdminLayout() {
                       </Link>
                     ))
                   ) : (
-                    <div className="notif-empty">No activity in the last 3 days.</div>
+                    <div className="notif-empty">No new activity.</div>
                   )}
                   <Link to="/admin/activity" className="notif-all" role="menuitem">
                     Open activity log

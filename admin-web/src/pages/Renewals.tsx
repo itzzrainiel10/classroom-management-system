@@ -5,10 +5,10 @@ import { programCode } from '../services/program';
 import { Icon } from '../components/icons';
 import { Pager, usePaged } from '../components/pager';
 import { useWorkspace } from '../layouts/AdminLayout';
-import { Empty, ErrorNote, Field, Loading, Modal, PageHeader, Person, Tile } from '../components/ui';
-import { isApprovedInstructor, proofUrl, reviewInstructor, rolesOf, useData, type InstructorProfile, type Profile } from '../services/data';
+import { Confirm, Empty, ErrorNote, Field, Loading, Modal, PageHeader, Person, Tile } from '../components/ui';
+import { deleteUser, isApprovedInstructor, proofUrl, reviewInstructor, rolesOf, useData, type InstructorProfile, type Profile } from '../services/data';
 import { fmtDateTime, fmtNum } from '../services/format';
-import { fetchRenewals, reviewRenewal, type Renewal, type RenewalStatus } from '../services/renewals';
+import { deleteRenewal, fetchRenewals, reviewRenewal, type Renewal, type RenewalStatus } from '../services/renewals';
 
 type Kind = 'student' | 'instructor';
 type Filter = RenewalStatus | 'none';
@@ -32,6 +32,7 @@ export default function Renewals({ embedded = false, initialKind = 'student' }: 
   /** Students: "" = all programs / courses (stored in capitals, e.g. BSIT). */
   const [program, setProgram] = useState('');
   const [acting, setActing] = useState<{ row: Row; approve: boolean } | null>(null);
+  const [deleting, setDeleting] = useState<Row | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const people = (k: Kind) =>
@@ -249,13 +250,32 @@ export default function Renewals({ embedded = false, initialKind = 'student' }: 
                                     </button>
                                   )
                                 ) : (
-                                  <button className="btn btn-primary btn-sm" onClick={() => setActing({ row, approve: true })}>
-                                    {kind === 'student' ? (st === 'none' ? 'Enroll' : 'Approve') : row.app ? 'Approve' : 'Confirm'}
+                                  // Icon only (✓); the action's name shows on hover and is read by screen readers.
+                                  <button
+                                    className="btn btn-primary btn-sm"
+                                    onClick={() => setActing({ row, approve: true })}
+                                    title={kind === 'student' ? (st === 'none' ? 'Enroll' : 'Approve') : row.app ? 'Approve' : 'Confirm'}
+                                    aria-label={`${kind === 'student' ? (st === 'none' ? 'Enroll' : 'Approve') : row.app ? 'Approve' : 'Confirm'} ${row.r?.full_name || row.p.full_name || row.p.email}`}>
+                                    <Icon name="check" size={15} />
                                   </button>
                                 )}
                                 {st === 'pending' ? (
-                                  <button className="btn btn-danger btn-sm" onClick={() => setActing({ row, approve: false })}>
-                                    Reject
+                                  <button
+                                    className="btn btn-danger btn-sm"
+                                    onClick={() => setActing({ row, approve: false })}
+                                    title="Reject"
+                                    aria-label={`Reject ${row.r?.full_name || row.p.full_name || row.p.email}`}>
+                                    <Icon name="x" size={15} />
+                                  </button>
+                                ) : null}
+                                {/* Delete: a new applicant with their account, or just the renewal request. */}
+                                {row.app || row.r ? (
+                                  <button
+                                    className="btn btn-danger-solid btn-sm"
+                                    onClick={() => setDeleting(row)}
+                                    title={row.app ? 'Delete application and account' : 'Delete renewal'}
+                                    aria-label={`${row.app ? 'Delete application and account of' : 'Delete renewal of'} ${row.r?.full_name || row.p.full_name || row.p.email}`}>
+                                    <Icon name="trash" size={15} />
                                   </button>
                                 ) : null}
                               </div>
@@ -299,6 +319,32 @@ export default function Renewals({ embedded = false, initialKind = 'student' }: 
             setActing(null);
             await Promise.all([refresh(), refreshWorkspace()]);
             setNotice(msg);
+          }}
+        />
+      ) : null}
+
+      {deleting ? (
+        <Confirm
+          title={
+            deleting.app
+              ? `Delete ${deleting.p.full_name || deleting.p.email}’s application?`
+              : `Delete ${deleting.r?.full_name || deleting.p.full_name || deleting.p.email}’s renewal?`
+          }
+          body={
+            deleting.app
+              ? 'Their application, account and login are deleted. They would have to sign up again. This can’t be undone.'
+              : 'The renewal request is removed and they go back to “Not yet renewed”, so they can renew again. Their account is not deleted.'
+          }
+          confirmLabel="Delete"
+          danger
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => {
+            const who = deleting.r?.full_name || deleting.p.full_name || deleting.p.email;
+            if (deleting.app) await deleteUser(deleting.p.id);
+            else if (deleting.r) await deleteRenewal(deleting.r.id);
+            setDeleting(null);
+            await Promise.all([refresh(), refreshWorkspace()]);
+            setNotice(deleting.app ? `${who}’s application and account were deleted.` : `${who}’s renewal was deleted.`);
           }}
         />
       ) : null}

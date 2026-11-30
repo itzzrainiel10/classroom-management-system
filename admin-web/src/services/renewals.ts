@@ -57,3 +57,8 @@ export async function reviewRenewal(userId: string, approve: boolean, opts: { re
     }),
   );
 }
+
+/** Deletes a renewal request: the person goes back to "Not yet renewed" (account untouched). */
+export async function deleteRenewal(renewalId: string) {
+  must(await supabase.rpc('admin_delete_renewal', { _renewal_id: renewalId }));
+}
