@@ -6,6 +6,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { useRef, useState } from 'react';
 
+import { friendlyError, isNetworkError, NETWORK_HELP } from './network-error';
+
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 export const CODE_LEN = 6;
@@ -40,7 +42,7 @@ export function usePasswordReset() {
     setMessage(null);
     const { error } = await client.auth.resetPasswordForEmail(address);
     setBusy(false);
-    if (error) return setMessage({ text: error.message, ok: false });
+    if (error) return setMessage({ text: friendlyError(error.message), ok: false });
     sentTo.current = address;
     setStep('code');
     setMessage({ text: `We sent a ${CODE_LEN}-digit code to ${address}. Check your inbox and spam folder.`, ok: true });
@@ -54,7 +56,7 @@ export function usePasswordReset() {
     setMessage(null);
     const { error } = await client.auth.verifyOtp({ email: sentTo.current, token: code.trim(), type: 'recovery' });
     setBusy(false);
-    if (error) return setMessage({ text: 'That code is wrong or has expired. Check the newest email or send a new code.', ok: false });
+    if (error) return setMessage({ text: isNetworkError(error.message) ? NETWORK_HELP : 'That code is wrong or has expired. Check the newest email or send a new code.', ok: false });
     setStep('password');
     setMessage({ text: 'Code verified. Now choose your new password.', ok: true });
   };
@@ -74,7 +76,7 @@ export function usePasswordReset() {
         setStep('code');
         return setMessage({ text: 'The code has expired. Send a new code and try again.', ok: false });
       }
-      return setMessage({ text: /different from the old/i.test(error.message) ? 'Choose a password different from your old one.' : error.message, ok: false });
+      return setMessage({ text: /different from the old/i.test(error.message) ? 'Choose a password different from your old one.' : friendlyError(error.message), ok: false });
     }
     await client.auth.signOut({ scope: 'local' });
     setBusy(false);

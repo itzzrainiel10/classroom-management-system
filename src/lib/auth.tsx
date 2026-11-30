@@ -4,6 +4,7 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Alert, AppState, Platform } from 'react-native';
 
+import { friendlyError } from './network-error';
 import { setCacheScope } from './offline';
 import { unregisterPush } from './push-token';
 import { supabase } from './supabase';
@@ -284,7 +285,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async signIn(email, password, expectedRole) {
       if (!supabase) return 'The app is not connected to the server.';
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
-      if (error) return error.message === 'Invalid login credentials' ? 'Wrong email or password.' : error.message;
+      if (error) return error.message === 'Invalid login credentials' ? 'Wrong email or password.' : friendlyError(error.message);
       localStorage.setItem(loginProviderKey(data.session.user.id), 'password');
       setLoginProvider('password');
       return afterSignIn(await loadAccount(data.session), expectedRole, false);
@@ -305,7 +306,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           },
         },
       });
-      if (error) return error.message;
+      if (error) return friendlyError(error.message);
       if (data.session) {
         const { error: signOutError } = await supabase.auth.signOut();
         if (signOutError) return `Could not return to login after creating the account: ${signOutError.message}`;
@@ -329,7 +330,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         provider: 'google',
         options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
       });
-      if (error || !data.url) return error?.message ?? 'Could not start Google sign-in.';
+      if (error || !data.url) return error ? friendlyError(error.message) : 'Could not start Google sign-in.';
 
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
       if (result.type !== 'success') return null; // closed by the user
@@ -343,7 +344,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       pendingGoogleRole = expectedRole;
       try {
         const exchanged = await supabase.auth.exchangeCodeForSession(code);
-        if (exchanged.error) return exchanged.error.message;
+        if (exchanged.error) return friendlyError(exchanged.error.message);
         localStorage.setItem(loginProviderKey(exchanged.data.session.user.id), 'google');
         setLoginProvider('google');
         return afterSignIn(await loadAccount(exchanged.data.session), expectedRole, true);
