@@ -4,7 +4,9 @@ import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
-import { useAuth } from '@/lib/auth';
+import { noticeHref } from '@/components/notifications';
+import { useAuth, type Role } from '@/lib/auth';
+import type { Notice } from '@/lib/data';
 import { getOpenConversation, setPushToken } from '@/lib/push-token';
 import { supabase } from '@/lib/supabase';
 
@@ -17,10 +19,20 @@ Notifications.setNotificationHandler({
   },
 });
 
-/** Opens the screen a notification points to (e.g. "/messages/<id>"). */
-function openFrom(response: Notifications.NotificationResponse | null) {
-  const url = (response?.notification.request.content.data as { url?: string } | undefined)?.url;
-  if (typeof url === 'string' && url.startsWith('/messages/')) router.push(url as `/messages/${string}`);
+type PushData = { url?: string; notice?: Pick<Notice, 'id' | 'kind' | 'title' | 'class_id' | 'ref_id'> };
+
+/**
+ * Opens the screen a notification points to: a private message ("/messages/<id>"), or for any
+ * other notice the same screen as tapping it in the app's Notifications list.
+ */
+function openFrom(response: Notifications.NotificationResponse | null, role: Role | null) {
+  const data = response?.notification.request.content.data as PushData | undefined;
+  if (!data) return;
+  if (typeof data.url === 'string' && data.url.startsWith('/messages/')) return router.push(data.url as `/messages/${string}`);
+  if (data.notice?.kind) {
+    const href = noticeHref({ body: '', read_at: null, created_at: '', ...data.notice }, role);
+    router.push(href ?? (role === 'instructor' ? '/instructor/notifications' : '/student/notifications'));
+  }
 }
 
 /**
@@ -37,7 +49,12 @@ export function PushSetup() {
     (async () => {
       try {
         if (Platform.OS === 'android') {
-          await Notifications.setNotificationChannelAsync('default', { name: 'Messages', importance: Notifications.AndroidImportance.HIGH });
+          await Notifications.setNotificationChannelAsync('default', {
+            name: 'Messages and class updates',
+            importance: Notifications.AndroidImportance.HIGH,
+            vibrationPattern: [0, 250, 150, 250],
+            lightColor: '#075B39',
+          });
         }
         let perm = await Notifications.getPermissionsAsync();
         if (!perm.granted && perm.canAskAgain) perm = await Notifications.requestPermissionsAsync();
@@ -59,9 +76,11 @@ export function PushSetup() {
   useEffect(() => {
     if (status !== 'signed-in' || !role || Platform.OS === 'web') return;
     // Opened by tapping a notification while the app was closed…
-    void Notifications.getLastNotificationResponseAsync().then(openFrom).catch(() => {});
+    void Notifications.getLastNotificationResponseAsync()
+      .then((r) => openFrom(r, role))
+      .catch(() => {});
     // …or while it was running.
-    const sub = Notifications.addNotificationResponseReceivedListener(openFrom);
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => openFrom(r, role));
     return () => sub.remove();
   }, [status, role]);
 
