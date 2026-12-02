@@ -252,14 +252,27 @@ export function Confirm({
 }
 
 /** A password box with an eye button to show or hide what was typed (each box has its own). */
-export function PasswordInput({ className, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+export function PasswordInput({ className, icon, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { icon?: IconName }) {
   const [show, setShow] = useState(false);
   return (
-    <span className="pw-wrap">
+    <span className={`pw-wrap${icon ? ' has-icon' : ''}`}>
+      {icon ? <span className="input-lead"><Icon name={icon} size={18} /></span> : null}
       <input {...props} className={`input${className ? ` ${className}` : ''}`} type={show ? 'text' : 'password'} />
       <button type="button" className="pw-eye" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show}>
         <Icon name={show ? 'eyeOff' : 'eye'} size={18} />
       </button>
+    </span>
+  );
+}
+
+/** A text box with an icon at its start (e.g. mail for an email address). */
+export function IconInput({ icon, className, ...props }: InputHTMLAttributes<HTMLInputElement> & { icon: IconName }) {
+  return (
+    <span className="pw-wrap has-icon">
+      <span className="input-lead">
+        <Icon name={icon} size={18} />
+      </span>
+      <input {...props} className={['input', className].filter(Boolean).join(' ')} />
     </span>
   );
 }

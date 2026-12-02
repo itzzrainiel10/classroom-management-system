@@ -3,29 +3,80 @@ import { useNavigate } from 'react-router-dom';
 
 import { GoogleLogo, Icon } from '../components/icons';
 import { A11yMenu } from '../components/a11y';
-import { Field, PasswordInput } from '../components/ui';
+import { Field, IconInput, PasswordInput } from '../components/ui';
+import { ANDROID_APK_URL } from '../services/app-download';
 import { PhoneInput } from '../components/phone';
 import { phValid } from '../services/phone';
 import { instructorBlock, useAuth } from '../services/auth';
 import { PASSWORD_RULE, passwordOk, useRecoverySession } from '../services/recovery';
 import { supabase } from '../services/supabase';
 
+/**
+ * Sign-in layout (CvSU design): campus photo on the left with the seal and name, "Learn • Engage •
+ * Achieve", the tagline and three highlights; on the right a light campus background with the
+ * sign-in card and the campus line at the bottom. Phones: slim photo bar, card, campus line.
+ */
 function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="auth">
+    <div className="cv">
       <div className="auth-a11y">
         <A11yMenu />
       </div>
-      <header className="auth-top">
-        <div className="auth-brand">
+      <aside className="cv-hero">
+        <div className="cv-brand">
           <img src="/seal.png" alt="Cavite State University seal" />
-          <b>Cavite State University</b>
-          <small>Classroom Management System</small>
-          <span className="auth-tag">Instructor</span>
+          <span className="cv-divider" aria-hidden />
+          <div>
+            <b>Cavite State University</b>
+            <small>Classroom Management System</small>
+          </div>
         </div>
-      </header>
-      <section className="auth-panel">{children}</section>
-      <footer className="auth-foot">Truth · Excellence · Service</footer>
+        <div className="cv-pitch">
+          <p className="cv-words">
+            Truth <i>•</i> Integrity <i>•</i> Excellence <i>•</i> Service
+          </p>
+          <svg className="cv-swoosh" viewBox="0 0 500 24" preserveAspectRatio="none" aria-hidden>
+            <path d="M2 20 C 140 4, 330 2, 498 10 C 330 8, 150 12, 2 22 Z" />
+          </svg>
+          <p className="cv-tagline">
+            Your academic journey,
+            <br />
+            made easier.
+          </p>
+        </div>
+        {/* The mobile app (Android), at the bottom of the photo side. */}
+        <a className="app-download cv-download" href={ANDROID_APK_URL} download aria-label="Download the CvSU CMS mobile app for Android">
+            <span className="app-download-icon">
+              <Icon name="android" size={19} strokeWidth={1.8} />
+            </span>
+            <span className="app-download-text">
+              <small>Download the app for</small>
+              <b>Android</b>
+            </span>
+            <Icon name="download" size={15} />
+          </a>
+      </aside>
+      <main className="cv-main">
+        <div className="cv-stack">
+          {children}
+          {/* Phones: the photo side is a slim bar, so the app badge sits under the card. */}
+          <a className="app-download cv-download-phone" href={ANDROID_APK_URL} download aria-label="Download the CvSU CMS mobile app for Android">
+            <span className="app-download-icon">
+              <Icon name="android" size={19} strokeWidth={1.8} />
+            </span>
+            <span className="app-download-text">
+              <small>Download the app for</small>
+              <b>Android</b>
+            </span>
+            <Icon name="download" size={15} />
+          </a>
+        </div>
+        <footer className="cv-foot">
+          <span aria-hidden />
+          Cavite State University
+          <span aria-hidden />
+        </footer>
+      </main>
     </div>
   );
 }
@@ -123,23 +174,33 @@ export function SignIn() {
 
   return (
     <AuthLayout>
-      <form className="auth-card" onSubmit={submit}>
-        <h2>Instructor sign in</h2>
+      <form className="auth-card signin-card" onSubmit={submit}>
+        <span className="signin-cap" aria-hidden>
+          {/* Graduation cap: green cap, yellow tassel. */}
+          <svg width={64} height={64} viewBox="0 0 64 64">
+            <path d="M15 30v11c0 5.5 7.6 9.5 17 9.5s17-4 17-9.5V30l-17 8z" fill="#0b3d26" />
+            <path d="M32 9 62 23 32 37 2 23z" fill="#14593a" />
+            <path d="M32 23 52 29v15" fill="none" stroke="#f2c94c" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx={32} cy={23} r={2.6} fill="#f2c94c" />
+            <path d="M49.2 44h5.6l1.2 7h-8z" fill="#f2c94c" />
+          </svg>
+        </span>
+        <h2>Instructor Sign In</h2>
         <p className="lead">Use the same account as the CvSU CMS mobile app.</p>
-        <Field label="Registered email" required>
-          <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@cvsu.edu.ph" />
+        <Field label="Registered Email">
+          <IconInput icon="mail" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@cvsu.edu.ph" />
         </Field>
-        <Field label="Password" required>
-          <PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" />
+        <Field label="Password">
+          <PasswordInput icon="lock" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" />
         </Field>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -6 }}>
+        <div className="signin-forgot">
           <button type="button" className="link" onClick={() => void reset()} disabled={busy === 'reset'}>
-            Forgot password?
+            Forgot password? <Icon name="external" size={13} />
           </button>
         </div>
         <Notice msg={msg} />
-        <button className="btn btn-primary btn-block" disabled={!!busy}>
-          {busy === 'pw' ? 'Signing in…' : 'Sign in'}
+        <button className="btn btn-primary btn-block signin-submit" disabled={!!busy}>
+          <Icon name="login" size={18} /> {busy === 'pw' ? 'Signing in…' : 'Sign In'}
         </button>
         <div className="or">OR</div>
         <button

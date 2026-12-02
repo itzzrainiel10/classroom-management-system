@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../services/auth';
 import { useData } from '../hooks/useData';
 import { fetchInstructorData, markNotificationRead, markNotificationsRead, noticeLink, type InstructorData } from '../services/instructor';
+import { ANDROID_APK_URL } from '../services/app-download';
 import { useUnreadMessages } from '../services/messages';
 import { usePresenceHeartbeat } from '../services/presence';
 import { fmtDateTime } from '../services/format';
@@ -220,6 +221,9 @@ export function InstructorLayout() {
                   <Link to="/settings" role="menuitem">
                     <Icon name="edit" size={16} /> Account Settings
                   </Link>
+                  <a href={ANDROID_APK_URL} download role="menuitem">
+                    <Icon name="download" size={16} /> Download mobile app
+                  </a>
                 </div>
                 <div className="pm-group">
                   <span className="pm-label">Preferences</span>

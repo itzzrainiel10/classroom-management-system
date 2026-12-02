@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type FormEvent 
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../services/auth';
+import { ANDROID_APK_URL } from '../services/app-download';
 import { fetchActivity, fetchWorkspace, useData, type Workspace } from '../services/data';
 import { fmtDateTime } from '../services/format';
 import { Icon, type IconName } from '../components/icons';
@@ -264,6 +265,9 @@ export function AdminLayout() {
                     <Link to="/admin/activity" role="menuitem">
                       <Icon name="activity" size={16} /> Activity log
                     </Link>
+                    <a href={ANDROID_APK_URL} download role="menuitem">
+                      <Icon name="download" size={16} /> Download mobile app
+                    </a>
                   </div>
                   <div className="pm-foot">
                     <button

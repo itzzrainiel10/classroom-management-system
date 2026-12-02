@@ -93,7 +93,7 @@ export default function Welcome() {
           <RoleCard delay={650} role="instructor" icon="school-outline" title="Instructor" body="" />
         </View>
         <Animated.Text entering={FadeIn.delay(800).duration(600)} style={styles.footer}>
-          Truth · Excellence · Service
+          Truth · Integrity · Excellence · Service
         </Animated.Text>
       </View>
     </View>

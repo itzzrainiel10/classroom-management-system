@@ -97,7 +97,7 @@ export default function OmrPrint() {
             );
           })}
           <div className="omr-abs omr-foot" style={{ left: '30mm', top: '289mm', width: '150mm' }}>
-            Sheet {s.id.slice(0, 8)} · Truth · Excellence · Service
+            Sheet {s.id.slice(0, 8)} · Truth · Integrity · Excellence · Service
           </div>
         </section>
       ))}
