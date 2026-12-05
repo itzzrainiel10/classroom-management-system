@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/admin",
+      "destination": "https://cvsu-cms-admin.vercel.app/admin/"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "https://cvsu-cms-admin.vercel.app/admin/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

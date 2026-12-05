@@ -7,7 +7,8 @@ import { Pager, usePaged } from '../components/pager';
 import { useWorkspace } from '../layouts/AdminLayout';
 import { ActionIconButton, Confirm, Empty, ErrorNote, Field, Modal, PageHeader, Success } from '../components/ui';
 import { DAYS, ROOM_TYPES, SEMESTERS, deleteSchedule, isApprovedInstructor, nameOf, saveSchedule, type OfficialSchedule, type ScheduleInput, type Workspace } from '../services/data';
-import { downloadCsv, fmtClock, minutesOf, semesterRange } from '../services/format';
+import { fmtClock, minutesOf, semesterRange } from '../services/format';
+import { downloadExcel } from '../services/excel';
 
 /** Same subject → same calm colour (week-slot c0–c5) in every timetable. */
 const tint = (code: string) => `c${[...code].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 6}`;
@@ -130,10 +131,13 @@ export default function Schedules() {
   });
 
   const exportCsv = () =>
-    downloadCsv(`schedule-${semester}-${academicYear}.csv`.replace(/\s+/g, '-'), [
-      ['Instructor', 'Instructor ID', 'Department', 'Subject code', 'Subject name', 'Year level', 'Section', 'Day', 'Start', 'End', 'Room', 'Semester', 'Academic year'],
-      ...rows.map(({ s, d }) => [d.instructor, d.employeeId, d.department, d.subjectCode, d.subjectName, d.year, d.section, DAYS[s.day_of_week - 1], fmtClock(s.start_time), fmtClock(s.end_time), d.room, s.semester, s.academic_year]),
-    ]);
+    downloadExcel({
+      filename: `schedule-${semester}-${academicYear}`.replace(/\s+/g, '-'),
+      title: 'Teaching schedule',
+      subtitle: `${semester} · A.Y. ${academicYear}`,
+      columns: ['Instructor', 'Instructor ID', 'Department', 'Subject code', 'Subject name', 'Year level', 'Section', 'Day', 'Start', 'End', 'Room', 'Semester', 'Academic year'],
+      rows: rows.map(({ s, d }) => [d.instructor, d.employeeId, d.department, d.subjectCode, d.subjectName, d.year, d.section, DAYS[s.day_of_week - 1], fmtClock(s.start_time), fmtClock(s.end_time), d.room, s.semester, s.academic_year]),
+    });
 
   return (
     <>

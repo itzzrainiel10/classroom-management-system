@@ -7,7 +7,8 @@ import { toast } from '../components/toast';
 import { CardHead, Confirm, Empty, ErrorNote, Field, Loading, PageHeader, Tile } from '../components/ui';
 import { useData } from '../hooks/useData';
 import { deleteAttendanceSession, fetchClassAttendance, fmtSessionDate, saveAttendance, todayIso, type AttendanceStatus } from '../services/attendance';
-import { downloadCsv, fmtNum } from '../services/format';
+import { fmtNum } from '../services/format';
+import { downloadExcel } from '../services/excel';
 import { fetchMyClasses, fetchRoster } from '../services/teaching';
 
 const rate = (present: number, total: number) => (total ? Math.round((present / total) * 100) : null);
@@ -79,9 +80,12 @@ export default function Attendance() {
 
   const exportCsv = () => {
     const sessions = [...(history.data?.sessions ?? [])].sort((a, b) => a.session_date.localeCompare(b.session_date));
-    downloadCsv(`attendance-${cls?.code ?? 'class'}-${cls?.section ?? ''}.csv`.replace(/\s+/g, '-'), [
-      ['Student', 'Email', ...sessions.map((s) => s.session_date), 'Present', 'Absent', 'Rate'],
-      ...perStudent.map((p) => [
+    downloadExcel({
+      filename: `attendance-${cls?.code ?? 'class'}-${cls?.section ?? ''}`.replace(/\s+/g, '-'),
+      title: 'Attendance',
+      subtitle: `${label} · ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}`,
+      columns: ['Student', 'Email', ...sessions.map((s) => s.session_date), 'Present', 'Absent', 'Rate'],
+      rows: perStudent.map((p) => [
         p.name,
         p.email,
         ...sessions.map((s) => allRecs.find((r) => r.session_id === s.id && r.student_email === p.email.toLowerCase())?.status ?? ''),
@@ -89,7 +93,7 @@ export default function Attendance() {
         p.absent,
         rate(p.present, p.total) == null ? '' : `${rate(p.present, p.total)}%`,
       ]),
-    ]);
+    });
   };
 
   if (classes.error) return <ErrorNote message={classes.error} />;
@@ -113,7 +117,7 @@ export default function Attendance() {
         subtitle="Mark each student Present or Absent. Students see their own attendance in the mobile app."
         actions={
           <button className="btn btn-secondary" onClick={exportCsv} disabled={!history.data?.sessions.length}>
-            <Icon name="download" size={16} /> Export CSV
+            <Icon name="download" size={16} /> Export Excel
           </button>
         }
       />

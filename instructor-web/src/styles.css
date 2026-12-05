@@ -1249,14 +1249,15 @@ html[data-contrast='high'] .badge { outline: 1px solid currentColor; }
    ===================================================================== */
 .cv {
   position: relative; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); overflow: hidden;
-  background: linear-gradient(180deg, rgba(244, 250, 246, 0.9), rgba(232, 245, 237, 0.94)), url('/cvsu.jpg') 80% center / cover no-repeat, #eef6f1;
+  /* Right side: plain white. */
+  background: #ffffff;
 }
 html[data-theme="dark"] .cv { background: linear-gradient(180deg, rgba(14, 22, 18, 0.92), rgba(10, 18, 14, 0.95)), url('/cvsu.jpg') 80% center / cover no-repeat, #0e1612; }
 .cv-hero {
   position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 24px;
   padding: 52px 64px 32px; color: #fff; overflow: hidden;
   background: linear-gradient(115deg, rgba(4, 46, 27, 0.9) 0%, rgba(8, 68, 40, 0.62) 55%, rgba(10, 80, 46, 0.35) 100%), url('/cvsu.jpg') center / cover no-repeat, #0b3b27;
-  clip-path: ellipse(100% 135% at 0% 35%);
+  /* Straight edge between the photo and the sign-in side. */
 }
 /* Green wave along the bottom, behind the three highlights. */
 .cv-hero::after { content: ""; position: absolute; z-index: -1; left: -15%; bottom: -26%; width: 125%; height: 46%; border-radius: 50%; background: linear-gradient(100deg, rgba(3, 38, 22, 0.97) 0%, rgba(6, 60, 35, 0.92) 60%, rgba(8, 72, 42, 0.6) 100%); }
@@ -1388,6 +1389,17 @@ html[data-theme="dark"] .cv { background: linear-gradient(180deg, rgba(14, 22, 1
 /* App badge: bottom of the photo side on computers; under the card on phones. */
 .cv-download { align-self: center; margin-right: 8%; }
 .cv-download-phone { display: none; }
+/* Computers: QR code (scan with a phone) + the badge, in a frosted panel. */
+.cv-app {
+  display: flex; align-items: center; gap: 16px; padding: 14px 18px 14px 14px; border-radius: 18px;
+  background: rgba(6, 40, 25, 0.55); border: 1px solid rgba(255, 255, 255, 0.16); color: #fff;
+  backdrop-filter: blur(6px); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+}
+.cv-qr { width: 112px; height: 112px; flex: none; border-radius: 10px; background: #fff; }
+.cv-app-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 220px; }
+.cv-app-text > b { font-size: calc(15px * var(--text-scale)); font-weight: 800; }
+.cv-app-text > small { font-size: calc(12px * var(--text-scale)); opacity: 0.85; line-height: 1.35; margin-bottom: 6px; }
+@media (max-height: 740px) { .cv-qr { width: 88px; height: 88px; } }
 .cv-stack { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .cv-stack > .auth-card { width: 100%; }
 @media (max-width: 900px) { .cv-download { display: none; } .cv-download-phone { display: inline-flex; } }
@@ -1396,3 +1408,257 @@ html[data-theme="dark"] .cv { background: linear-gradient(180deg, rgba(14, 22, 1
 @media (max-height: 900px) { .signin-cap svg { width: 70px; height: 70px; } }
 @media (max-height: 740px) { .signin-cap svg { width: 52px; height: 52px; } }
 @media (max-width: 900px) { .signin-cap svg { width: 56px; height: 56px; } }
+
+
+/* =====================================================================
+   SIGN-IN PAGES (.cs): faded campus photo, green-and-gold waves in two corners, the card in
+   the middle with the CvSU seal on its top edge, dark green footer. Light and dark themes.
+   ===================================================================== */
+.cv {
+  --cs-green: #0f5a37; --cs-deep: #0b4a2f; --cs-gold: #e2b84b; --cs-ink: #17231d; --cs-soft: #4b5751;
+  --cs-card: #ffffff; --cs-field: #f5f7f6; --cs-line: #dfe5e1;
+}
+.cs {
+  --cs-green: #0f5a37; --cs-deep: #0b4a2f; --cs-gold: #e2b84b; --cs-ink: #17231d; --cs-soft: #4b5751;
+  --cs-card: #ffffff; --cs-field: #f5f7f6; --cs-line: #dfe5e1;
+  position: relative; isolation: isolate; overflow: hidden; min-height: 100vh; min-height: 100dvh;
+  display: flex; flex-direction: column; background: #f3f7f4; color: var(--cs-ink);
+}
+.cs::before { content: ''; position: absolute; inset: -24px; z-index: -2; background: url('/cvsu.jpg') center / cover no-repeat; filter: blur(3px) saturate(0.55); opacity: 0.3; }
+.cs::after { content: ''; position: absolute; inset: 0; z-index: -2; background: radial-gradient(60% 55% at 50% 45%, rgba(255, 255, 255, 0.85), rgba(243, 247, 244, 0.35)); }
+.cs-wave { position: absolute; z-index: -1; pointer-events: none; }
+.cs-wave-top { top: 0; left: 0; width: min(36vw, 520px); height: min(24vh, 210px); }
+.cs-wave-bottom { right: 0; bottom: 54px; width: min(34vw, 480px); height: min(20vh, 180px); }
+.cs-a11y { position: absolute; top: 16px; right: 16px; z-index: 5; }
+.cs-a11y .a11y-btn { background: #fff; border-color: var(--cs-line); }
+
+.cs-main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 84px 20px 36px; }
+.cs-stack { width: 100%; max-width: 480px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+
+/* Every card on these pages */
+.cv .auth-card {
+  width: 100%; max-width: 480px; gap: 14px; padding: 32px 40px; border-radius: 26px;
+  background: var(--cs-card); border: 1px solid rgba(15, 90, 55, 0.08);
+  box-shadow: 0 2px 6px rgba(16, 48, 32, 0.05), 0 34px 70px -30px rgba(16, 48, 32, 0.35);
+}
+
+/* The sign-in card */
+.cv .signin-card { position: relative; overflow: visible; padding: 0 40px; gap: 13px; border-radius: 26px; }
+.signin-seal { display: block; width: 118px; height: 118px; margin: -60px auto 0; filter: drop-shadow(0 10px 18px rgba(11, 74, 47, 0.28)); }
+.signin-brand { text-align: center; margin-top: -2px; }
+.signin-brand b { display: block; font-size: calc(28px * var(--text-scale)); font-weight: 800; letter-spacing: -0.4px; color: var(--cs-deep); line-height: 1.15; }
+.signin-brand small { display: block; margin-top: 4px; font-size: calc(15px * var(--text-scale)); color: var(--cs-soft); }
+.signin-rule { display: flex; align-items: center; gap: 10px; margin: 2px -8px 0; }
+.signin-rule span { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--cs-green)); }
+.signin-rule span:last-child { background: linear-gradient(90deg, var(--cs-green), transparent); }
+.signin-rule i { width: 9px; height: 9px; background: var(--cs-green); transform: rotate(45deg); }
+.cv .signin-card h2 { margin: 4px 0 0; text-align: center; font-size: calc(40px * var(--text-scale)); font-weight: 800; letter-spacing: -0.8px; color: var(--cs-deep); }
+.cv .signin-card .lead { margin: -8px 0 8px; text-align: center; color: var(--cs-soft); font-size: calc(15.5px * var(--text-scale)); }
+.cv .signin-card .field { gap: 8px; }
+.cv .signin-card .field > span { display: inline-flex; align-items: center; gap: 10px; font-size: calc(16px * var(--text-scale)); font-weight: 600; color: var(--cs-ink); }
+.cv .signin-card .field > span > svg { color: var(--cs-deep); }
+.cv .input, .cv .select {
+  min-height: 54px; border-radius: 14px; border: 1px solid var(--cs-line); background: var(--cs-field); color: var(--cs-ink);
+  font-size: calc(15.5px * var(--text-scale)); transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.cv .input::placeholder { color: #8d978f; font-weight: 400; }
+.cv .input:hover, .cv .select:hover { border-color: #cbd5cf; }
+.cv .input:focus, .cv .select:focus { background: #fff; border-color: var(--cs-green); box-shadow: 0 0 0 4px rgba(15, 90, 55, 0.13); }
+.cv .input-lead { color: #8b958f; }
+.cv .signin-forgot { margin-top: -4px; }
+.cv .signin-forgot .link, .cv .link { color: var(--cs-green); font-weight: 600; }
+.cv .signin-forgot .link { font-size: calc(14.5px * var(--text-scale)); }
+.cv .btn-block { min-height: 52px; border-radius: 14px; font-weight: 700; }
+.cv .btn-primary {
+  color: #fff; background: linear-gradient(180deg, #158a52, #0b5a35);
+  box-shadow: 0 12px 24px -12px rgba(11, 90, 53, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.cv .btn-primary:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.05); }
+.cv .signin-submit { min-height: 56px; font-size: calc(18px * var(--text-scale)); gap: 12px; }
+.cv .btn-secondary { background: #fff; border: 1px solid var(--cs-line); color: var(--cs-ink); box-shadow: 0 1px 2px rgba(16, 48, 32, 0.05); }
+.cv .btn-secondary:hover:not(:disabled) { background: #f7faf8; border-color: #cbd5cf; }
+.cv .signin-card .btn-secondary.btn-block { min-height: 54px; font-size: calc(16.5px * var(--text-scale)); font-weight: 600; gap: 12px; }
+/* Sign In and Google buttons shorter than the fields, centred. */
+.cv .signin-card .signin-submit, .cv .signin-card .btn-secondary.btn-block, .cv .signin-card .or { width: 72%; align-self: center; }
+.cv .or { color: #6f7a74; font-size: calc(13px * var(--text-scale)); font-weight: 600; letter-spacing: 0.5px; }
+.cv .or::before, .cv .or::after { background: var(--cs-line); }
+.signin-register {
+  display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
+  margin: 10px -40px 0; padding: 20px 24px; border-top: 1px solid #e4ebe6; border-radius: 0 0 26px 26px;
+  background: linear-gradient(180deg, #f2f8f4, #e9f3ec); color: var(--cs-soft); font-size: calc(16px * var(--text-scale));
+}
+.signin-register > svg { color: var(--cs-deep); }
+.signin-register .link { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.signin-register .link svg { transition: transform 0.15s ease; }
+.signin-register .link:hover svg { transform: translateX(3px); }
+.cv .reset-steps li.on, .cv .reset-steps li.done { color: var(--cs-green); }
+.cv .reset-steps li.on span, .cv .reset-steps li.done span { background: var(--cs-green); border-color: var(--cs-green); }
+
+/* App QR: small card bottom-left on wide screens; a download button under the card otherwise. */
+.cs-app {
+  position: absolute; left: 24px; bottom: 80px; display: flex; align-items: center; gap: 12px; max-width: 330px;
+  padding: 12px 14px 12px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.9); border: 1px solid var(--cs-line);
+  box-shadow: 0 16px 34px -18px rgba(16, 48, 32, 0.35); backdrop-filter: blur(6px);
+}
+.cs-app .cv-qr { width: 84px; height: 84px; flex: none; border-radius: 8px; }
+.cs-app > div { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.cs-app > div > b { font-size: calc(14px * var(--text-scale)); color: var(--cs-ink); }
+.cs-app > div > small { font-size: calc(12px * var(--text-scale)); color: var(--cs-soft); line-height: 1.35; margin-bottom: 6px; }
+.cs-app .app-download { padding: 5px 12px 5px 6px; }
+.cs-app .app-download-icon { width: 26px; height: 26px; }
+.cs-badge-phone { display: none; }
+@media (max-width: 1180px), (max-height: 760px) { .cs-app { display: none; } .cs-badge-phone { display: inline-flex; } }
+
+/* Footer */
+.cs-foot {
+  display: flex; align-items: center; justify-content: center; gap: 18px; padding: 18px 24px; text-align: center;
+  background: var(--cs-deep); color: #fff; font-size: calc(14.5px * var(--text-scale)); letter-spacing: 0.2px;
+}
+.cs-foot span { flex: 1; max-width: 240px; height: 1px; background: rgba(255, 255, 255, 0.45); }
+.cs-foot i { font-style: normal; color: var(--cs-gold); margin: 0 4px; }
+
+/* Dark theme */
+html[data-theme='dark'] .cs, html[data-theme='dark'] .cv { --cs-ink: #ebf2ee; --cs-soft: #a6b2ab; --cs-card: #111814; --cs-field: #18211c; --cs-line: #27322c; background: #0a0f0c; }
+html[data-theme='dark'] .cs::before { opacity: 0.12; }
+html[data-theme='dark'] .cs::after { background: radial-gradient(60% 55% at 50% 45%, rgba(10, 15, 12, 0.85), rgba(10, 15, 12, 0.5)); }
+html[data-theme='dark'] .cv .auth-card { border-color: #222c26; box-shadow: 0 34px 70px -30px rgba(0, 0, 0, 0.85); }
+html[data-theme='dark'] .signin-brand b, html[data-theme='dark'] .cv .signin-card h2 { color: #e9f3ed; }
+html[data-theme='dark'] .cv .signin-card .field > span > svg, html[data-theme='dark'] .signin-register > svg { color: #6fcf9f; }
+html[data-theme='dark'] .signin-rule i { background: #6fcf9f; }
+html[data-theme='dark'] .cv .input:focus { background: #111814; border-color: #3aa874; }
+html[data-theme='dark'] .cv .link, html[data-theme='dark'] .cv .signin-forgot .link { color: #6fcf9f; }
+html[data-theme='dark'] .cv .btn-secondary { background: #111814; color: #e6eee9; }
+html[data-theme='dark'] .signin-register { border-color: #222c26; background: #0d130f; }
+html[data-theme='dark'] .cs-app { background: rgba(17, 24, 20, 0.92); }
+html[data-theme='dark'] .cs-a11y .a11y-btn { background: #111814; }
+
+/* Short screens */
+@media (max-height: 960px) {
+  .cs-main { padding-top: 66px; padding-bottom: 20px; }
+  .signin-seal { width: 96px; height: 96px; margin-top: -50px; }
+  .signin-brand b { font-size: calc(24px * var(--text-scale)); }
+  .cv .signin-card { gap: 10px; }
+  .cv .signin-card h2 { font-size: calc(32px * var(--text-scale)); margin-top: 0; }
+  .cv .input, .cv .select { min-height: 48px; }
+  .cv .signin-submit { min-height: 50px; }
+  .cv .signin-card .btn-secondary.btn-block { min-height: 48px; }
+  .signin-register { padding: 15px 20px; }
+  .cv .signin-card .lead { margin-bottom: 2px; }
+  .cs-foot { padding: 14px 24px; }
+}
+/* Phones */
+@media (max-width: 640px) {
+  .cs-main { padding: 70px 12px 22px; }
+  .cv .auth-card { padding: 26px 20px; border-radius: 22px; }
+  .cv .signin-card { padding: 0 20px; }
+  .signin-seal { width: 92px; height: 92px; margin-top: -48px; }
+  .signin-brand b { font-size: calc(22px * var(--text-scale)); }
+  .signin-brand small { font-size: calc(13.5px * var(--text-scale)); }
+  .cv .signin-card h2 { font-size: calc(30px * var(--text-scale)); }
+  .cv .signin-card .signin-submit, .cv .signin-card .btn-secondary.btn-block, .cv .signin-card .or { width: 86%; }
+  .signin-register { margin: 8px -20px 0; border-radius: 0 0 22px 22px; font-size: calc(14.5px * var(--text-scale)); }
+  .cs-wave-top { width: 70vw; height: 120px; }
+  .cs-wave-bottom { width: 60vw; height: 110px; bottom: 74px; }
+  .cs-foot { flex-wrap: wrap; gap: 4px; font-size: calc(12.5px * var(--text-scale)); padding: 14px 16px; }
+  .cs-foot span { display: none; }
+}
+/* Room above the card for the seal that sits on its top edge. */
+.cv .cv-stack { padding-top: 58px; }
+@media (max-height: 960px) { .cv .cv-stack { padding-top: 50px; } }
+@media (max-width: 640px) { .cv .cv-stack { padding-top: 44px; } }
+/* Cap in place of the seal on the card's top edge. */
+.signin-cap-top { width: 110px; height: 110px; margin: -58px auto -6px; filter: drop-shadow(0 8px 14px rgba(11, 74, 47, 0.22)); }
+@media (max-height: 960px) { .signin-cap-top { width: 96px; height: 96px; margin: -50px auto -6px; } }
+@media (max-width: 640px) { .signin-cap-top { width: 88px; height: 88px; margin: -46px auto -6px; } }
+
+/* Fit to screen: on short screens (laptops with the browser toolbar, small phones) the sign-in
+   card gets tighter so the whole page shows without scrolling. */
+@media (max-height: 760px) {
+  .cv .cv-main { padding-top: 12px; padding-bottom: 10px; gap: 8px; }
+  .cv .cv-stack { padding-top: 40px; gap: 10px; }
+  .signin-cap-top { width: 78px; height: 78px; margin: -40px auto -8px; }
+  .cv .signin-card { gap: 8px; }
+  .signin-rule { margin-top: 0; }
+  .cv .signin-card h2 { font-size: calc(26px * var(--text-scale)); margin: 0; }
+  .cv .signin-card .lead { margin: -6px 0 0; font-size: calc(13.5px * var(--text-scale)); }
+  .cv .signin-card .field { gap: 4px; }
+  .cv .signin-card .field > span { font-size: calc(14px * var(--text-scale)); }
+  .cv .input, .cv .select { min-height: 42px; }
+  .cv .signin-forgot { margin-top: -2px; }
+  .cv .signin-forgot .link { font-size: calc(13px * var(--text-scale)); }
+  .cv .signin-submit { min-height: 44px; font-size: calc(16px * var(--text-scale)); }
+  .cv .signin-card .btn-secondary.btn-block { min-height: 42px; font-size: calc(15px * var(--text-scale)); }
+  .cv .or { font-size: calc(11.5px * var(--text-scale)); }
+  .signin-register { margin-top: 4px; padding: 11px 20px; font-size: calc(14px * var(--text-scale)); }
+  .cv-foot { font-size: calc(12.5px * var(--text-scale)); }
+}
+@media (max-height: 640px) {
+  .signin-rule, .cv .signin-card .lead { display: none; }
+  .cv .cv-stack { padding-top: 34px; }
+  .signin-cap-top { width: 66px; height: 66px; margin: -34px auto -6px; }
+  .cv .signin-card h2 { font-size: calc(23px * var(--text-scale)); }
+  .cv .input, .cv .select { min-height: 40px; }
+  .cv .signin-submit { min-height: 42px; }
+  .cv .signin-card .btn-secondary.btn-block { min-height: 40px; }
+  .signin-register { padding: 9px 16px; }
+}
+/* Small phones: the app badge and campus line take less room. */
+@media (max-width: 640px) and (max-height: 700px) {
+  .cv .cv-stack { gap: 8px; }
+  .cv-download-phone { transform: scale(0.9); }
+}
+@media (max-width: 640px) and (max-height: 640px) { .cv-foot { display: none; } }
+
+/* Registration: wider card with two columns of fields so the whole form fits on the screen. */
+.cv .cv-stack:has(.register-card) { padding-top: 0; max-width: 680px; }
+.cv .register-card { max-width: 660px; padding: 24px 32px 26px; gap: 10px; }
+.register-back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
+.cv .register-card h2 { margin: 0; font-size: calc(24px * var(--text-scale)); font-weight: 800; color: var(--cs-deep); letter-spacing: -0.4px; }
+.cv .register-card .lead { margin: -6px 0 2px; color: var(--cs-soft); font-size: calc(13.5px * var(--text-scale)); }
+.register-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+.register-wide { grid-column: 1 / -1; }
+.cv .register-card .field { gap: 5px; min-width: 0; }
+.cv .register-card .field > span { font-size: calc(13.5px * var(--text-scale)); font-weight: 600; }
+.cv .register-card .field small { font-size: calc(11.5px * var(--text-scale)); }
+.cv .register-card .input, .cv .register-card .select { min-height: 44px; font-size: calc(14.5px * var(--text-scale)); }
+.cv .register-card input[type='file'].input { min-height: 0; padding: 8px 10px; }
+.cv .register-card .btn-block { min-height: 46px; margin-top: 4px; }
+html[data-theme='dark'] .cv .register-card h2 { color: #e9f3ed; }
+@media (max-height: 760px) {
+  .cv .register-card { padding: 18px 28px 20px; gap: 8px; }
+  .cv .register-card h2 { font-size: calc(21px * var(--text-scale)); }
+  .register-grid { gap: 8px 14px; }
+  .cv .register-card .input, .cv .register-card .select { min-height: 40px; }
+  .cv .register-card .btn-block { min-height: 42px; }
+}
+@media (max-height: 640px) {
+  .cv .register-card .lead, .cv .register-card .field small { display: none; }
+  .cv .register-card .input, .cv .register-card .select { min-height: 38px; }
+}
+/* Phones: one column, compact. */
+@media (max-width: 640px) {
+  .cv .register-card { padding: 16px 16px 18px; gap: 7px; }
+  .register-grid { grid-template-columns: 1fr; gap: 7px; }
+  .cv .register-card h2 { font-size: calc(20px * var(--text-scale)); }
+  .cv .register-card .lead { font-size: calc(12.5px * var(--text-scale)); }
+  .cv .register-card .field { gap: 3px; }
+  .cv .register-card .field > span { font-size: calc(13px * var(--text-scale)); }
+  .cv .register-card .input, .cv .register-card .select { min-height: 38px; }
+  .cv .register-card .field small { display: none; }
+  .cv-stack:has(.register-card) > .cv-download-phone, .cv-main:has(.register-card) > .cv-foot { display: none; }
+}
+@media (max-width: 640px) and (max-height: 820px) { .cv .register-card .lead { display: none; } }
+/* Registration card with square corners. */
+.cv .register-card { border-radius: 0; }
+/* Square corners on every sign-in page card (sign in, forgot password, choose a website). */
+.cv .auth-card, .cv .signin-card { border-radius: 0; }
+.signin-register { border-radius: 0; }
+/* Bigger cap on the sign-in card (room above the card grows with it). */
+.signin-cap-top { width: 150px; height: 150px; margin: -80px auto -14px; }
+.cv .cv-stack:has(.signin-card) { padding-top: 82px; }
+@media (max-height: 960px) { .signin-cap-top { width: 130px; height: 130px; margin: -70px auto -12px; } .cv .cv-stack:has(.signin-card) { padding-top: 72px; } }
+@media (max-height: 760px) { .signin-cap-top { width: 106px; height: 106px; margin: -56px auto -10px; } .cv .cv-stack:has(.signin-card) { padding-top: 58px; } }
+@media (max-height: 640px) { .signin-cap-top { width: 90px; height: 90px; margin: -48px auto -8px; } .cv .cv-stack:has(.signin-card) { padding-top: 50px; } }
+@media (max-width: 640px) { .signin-cap-top { width: 112px; height: 112px; margin: -60px auto -10px; } .cv .cv-stack:has(.signin-card) { padding-top: 62px; } }
+@media (max-width: 640px) and (max-height: 700px) { .signin-cap-top { width: 92px; height: 92px; margin: -50px auto -8px; } .cv .cv-stack:has(.signin-card) { padding-top: 52px; } }

@@ -8,7 +8,8 @@ import { Pager, usePaged } from '../components/pager';
 import { CardHead, Confirm, Empty, ErrorNote, Field, Loading, Modal, PageHeader, Tile } from '../components/ui';
 import { toast } from '../components/toast';
 import { useData } from '../hooks/useData';
-import { downloadCsv, fmtDateTime, fmtNum } from '../services/format';
+import { fmtDateTime, fmtNum } from '../services/format';
+import { downloadExcel } from '../services/excel';
 import {
   CHECK_METHODS,
   deletePost,
@@ -792,9 +793,12 @@ export function InstructorQuizResults() {
   const passed = done.filter((a) => pct(a) >= q.passing_score).length;
 
   const exportCsv = () =>
-    downloadCsv(`${q.title.replace(/[^\w-]+/g, '_')}_results.csv`, [
-      ['Student', 'Email', 'Status', 'Score', 'Total', 'Percent', 'Result', 'Attempts', 'Submitted'],
-      ...rows.map((r) => [
+    downloadExcel({
+      filename: `${q.title.replace(/[^\w-]+/g, '_')}_results`,
+      title: `${q.title} · Results`,
+      subtitle: `Passing score ${q.passing_score}%`,
+      columns: ['Student', 'Email', 'Status', 'Score', 'Total', 'Percent', 'Result', 'Attempts', 'Submitted'],
+      rows: rows.map((r) => [
         r.name,
         r.email,
         r.a ? (r.a.needs_grading ? 'Needs grading' : 'Submitted') : 'Not yet',
@@ -805,7 +809,7 @@ export function InstructorQuizResults() {
         r.a ? `${r.a.attempts_used ?? 1}/${q.max_attempts ?? 1}` : '',
         r.a ? fmtDateTime(r.a.submitted_at) : '',
       ]),
-    ]);
+    });
   const hidden = q.show_results === false;
   const released = !!q.results_released_at;
   const toggleRelease = async () => {
@@ -832,7 +836,7 @@ export function InstructorQuizResults() {
               <Icon name="arrowLeft" size={15} /> All results
             </Link>
             <button className="btn btn-secondary" onClick={exportCsv}>
-              <Icon name="download" size={15} /> Export CSV
+              <Icon name="download" size={15} /> Export Excel
             </button>
             {hidden ? (
               <button className={`btn ${released ? 'btn-secondary' : 'btn-primary'}`} onClick={() => void toggleRelease()} disabled={releasing}>

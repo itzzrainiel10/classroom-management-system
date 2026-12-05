@@ -137,7 +137,7 @@ export function Success({ title, body, onDone }: { title: string; body: string; 
   return null;
 }
 
-export function Field({ label, hint, required, children }: { label: string; hint?: string; required?: boolean; children: ReactNode }) {
+export function Field({ label, hint, required, children }: { label: ReactNode; hint?: string; required?: boolean; children: ReactNode }) {
   return (
     <label className="field">
       <span>

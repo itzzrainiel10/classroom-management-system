@@ -1,8 +1,9 @@
 {
+  "outputDirectory": "dist",
   "rewrites": [
     {
       "source": "/(.*)",
-      "destination": "/index.html"
+      "destination": "/admin/index.html"
     }
   ],
   "headers": [

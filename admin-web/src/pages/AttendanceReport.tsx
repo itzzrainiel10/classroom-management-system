@@ -5,7 +5,8 @@ import { toast } from '../components/toast';
 import { CardHead, Empty, Loading, Tile } from '../components/ui';
 import { useWorkspace } from '../layouts/AdminLayout';
 import { classLabel, nameOf, useData, type ClassRow } from '../services/data';
-import { downloadCsv, fmtNum } from '../services/format';
+import { fmtNum } from '../services/format';
+import { downloadExcel } from '../services/excel';
 import { supabase } from '../services/supabase';
 
 type Session = { id: string; class_id: string; session_date: string };
@@ -67,13 +68,16 @@ export function AttendanceReport({ classes, since }: { classes: ClassRow[]; sinc
   });
 
   const exportCsv = () => {
-    downloadCsv(`attendance-report-${from}.csv`, [
-      ['Class', 'Title', 'Section', 'Instructor', 'Student', 'Email', 'Present', 'Absent', 'Rate'],
-      ...[...byStudentClass.values()]
+    downloadExcel({
+      filename: `attendance-report-${from}`,
+      title: 'Attendance report',
+      subtitle: `Class sessions from ${from} to today · ${classes.length} ${classes.length === 1 ? 'class' : 'classes'}`,
+      columns: ['Class', 'Title', 'Section', 'Instructor', 'Student', 'Email', 'Present', 'Absent', 'Rate'],
+      rows: [...byStudentClass.values()]
         .sort((a, b) => classLabel(a.c).localeCompare(classLabel(b.c)) || a.name.localeCompare(b.name))
         .map((x) => [classLabel(x.c), x.c.title, x.c.section, nameOf(w, x.c.instructor_id), x.name, x.email, x.p, x.t - x.p, `${rate(x.p, x.t)}%`]),
-    ]);
-    toast.success('Attendance report downloaded', 'Open the CSV file in Excel or Google Sheets.');
+    });
+    toast.success('Attendance report downloaded', 'Open the Excel file (.xlsx). It also opens in Google Sheets.');
   };
 
   return (

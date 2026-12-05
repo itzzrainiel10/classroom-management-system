@@ -6,7 +6,8 @@ import { Pager, usePaged } from '../components/pager';
 import { useWorkspace } from '../layouts/AdminLayout';
 import { CardHead, Empty, PageHeader, Success, Tile } from '../components/ui';
 import { classLabel, classStats, fetchActivity, nameOf, useData } from '../services/data';
-import { downloadCsv, fmtNum, fmtPct, pct, semesterLabel } from '../services/format';
+import { fmtNum, fmtPct, pct, semesterLabel } from '../services/format';
+import { downloadExcel } from '../services/excel';
 import { RANGES, sinceOf, type RangeKey } from './Activity';
 import { AttendanceReport } from './AttendanceReport';
 import { OmrReport } from './OmrReport';
@@ -49,11 +50,12 @@ export default function Reports() {
     .sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
 
   const generate = () => {
-    downloadCsv(`class-report-${new Date().toISOString().slice(0, 10)}.csv`, [
-      ['Report', `${semesterLabel()} · ${RANGES[range].label}`],
-      [],
-      ['Class / section', 'Title', 'Instructor', 'Students', 'Published quizzes / exams', 'Avg. score (%)', 'Completion (%)'],
-      ...perClass.map(({ c, s }) => [
+    downloadExcel({
+      filename: `class-report-${new Date().toISOString().slice(0, 10)}`,
+      title: 'Class report',
+      subtitle: `${semesterLabel()} · ${RANGES[range].label}`,
+      columns: ['Class / section', 'Title', 'Instructor', 'Students', 'Published quizzes / exams', 'Avg. score (%)', 'Completion (%)'],
+      rows: perClass.map(({ c, s }) => [
         classLabel(c),
         c.title,
         nameOf(w, c.instructor_id),
@@ -62,7 +64,7 @@ export default function Reports() {
         s.avgScore == null ? '' : Math.round(s.avgScore * 10) / 10,
         s.completion == null ? '' : Math.round(s.completion * 10) / 10,
       ]),
-    ]);
+    });
     setDone(true);
   };
 
@@ -152,7 +154,7 @@ export default function Reports() {
       </div>
       <AttendanceReport classes={classes} since={since} />
       <OmrReport classes={classes} since={since} />
-      {done ? <Success title="Report prepared" body="Your class report has been downloaded as a CSV file you can open in Excel or Google Sheets." onDone={() => setDone(false)} /> : null}
+      {done ? <Success title="Report prepared" body="Your class report has been downloaded as an Excel file (.xlsx). It also opens in Google Sheets." onDone={() => setDone(false)} /> : null}
     </>
   );
 }

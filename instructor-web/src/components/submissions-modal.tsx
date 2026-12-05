@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { Icon } from './icons';
 import { Pager, usePaged } from './pager';
 import { Empty, ErrorNote, Loading, Modal } from './ui';
-import { downloadCsv, fmtDateTime } from '../services/format';
+import { fmtDateTime } from '../services/format';
+import { downloadExcel } from '../services/excel';
 import { fetchSubmissions, reviewSubmission, submissionFileUrl, type Submission } from '../services/submissions';
 import { fetchRoster, fmtSize, type Student } from '../services/teaching';
 
@@ -35,11 +36,16 @@ export function SubmissionsModal({ assignment, onClose }: { assignment: { id: st
   const { shown: pageMissing, paging: missingPaging } = usePaged(missing);
 
   const exportCsv = () =>
-    downloadCsv(`${assignment.title.replace(/[^\w-]+/g, '_')}_submissions.csv`, [
-      ['Student', 'Email', 'Status', 'Turned in', 'Late', 'Files', 'Score', 'Feedback'],
-      ...(subs ?? []).map((s) => [s.student_name, s.student_email, s.reviewed_at ? 'Reviewed' : 'Turned in', fmtDateTime(s.submitted_at), s.late ? 'Yes' : 'No', String(s.files.length), s.score ?? '', s.feedback]),
-      ...missing.map((m) => [m.full_name, m.email, past ? 'Missing' : 'Not yet', '', '', '', '', '']),
-    ]);
+    downloadExcel({
+      filename: `${assignment.title.replace(/[^\w-]+/g, '_')}_submissions`,
+      title: `${assignment.title} · Submissions`,
+      subtitle: `${subs?.length ?? 0} of ${roster.length} turned in · due ${fmtDateTime(assignment.due_at)}`,
+      columns: ['Student', 'Email', 'Status', 'Turned in', 'Late', 'Files', 'Score', 'Feedback'],
+      rows: [
+        ...(subs ?? []).map((s) => [s.student_name, s.student_email, s.reviewed_at ? 'Reviewed' : 'Turned in', fmtDateTime(s.submitted_at), s.late ? 'Yes' : 'No', String(s.files.length), s.score ?? '', s.feedback]),
+        ...missing.map((m) => [m.full_name, m.email, past ? 'Missing' : 'Not yet', '', '', '', '', '']),
+      ],
+    });
 
   return (
     <Modal
@@ -49,7 +55,7 @@ export function SubmissionsModal({ assignment, onClose }: { assignment: { id: st
       footer={
         <>
           <button className="btn btn-secondary" onClick={exportCsv} disabled={!subs}>
-            <Icon name="download" size={15} /> Export CSV
+            <Icon name="download" size={15} /> Export Excel
           </button>
           <button className="btn btn-primary" onClick={onClose}>
             Close

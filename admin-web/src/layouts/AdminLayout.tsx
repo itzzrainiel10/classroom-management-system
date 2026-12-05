@@ -120,7 +120,7 @@ export function AdminLayout() {
     <div className={`shell${collapsed ? ' collapsed' : ''}`}>
       <aside className={`sidebar${open ? ' open' : ''}`}>
         <div className="brand">
-          <img src="/seal.png" alt="" />
+          <img src={`${import.meta.env.BASE_URL}seal.png`} alt="" />
           <div>
             <b>Cavite State University</b>
             <small>Classroom Management System</small>

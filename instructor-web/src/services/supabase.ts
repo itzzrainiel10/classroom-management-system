@@ -12,9 +12,12 @@ if (!url || !key) {
  * This website runs on its own port (a separate browser origin) and stores its session under its
  * own key, so an instructor signing in here never signs out an administrator on the admin website.
  */
+/** Where this website keeps its session in the browser. */
+export const SESSION_KEY = 'cvsu-cms-instructor-session';
+
 export const supabase = createClient(url, key, {
   auth: {
-    storageKey: 'cvsu-cms-instructor-session',
+    storageKey: SESSION_KEY,
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,

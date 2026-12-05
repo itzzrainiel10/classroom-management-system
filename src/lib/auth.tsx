@@ -285,7 +285,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async signIn(email, password, expectedRole) {
       if (!supabase) return 'The app is not connected to the server.';
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
-      if (error) return error.message === 'Invalid login credentials' ? 'Wrong email or password.' : friendlyError(error.message);
+      if (error) {
+        if (error.message === 'Invalid login credentials') return 'Wrong email or password.';
+        if (/email not confirmed/i.test(error.message)) return 'Confirm your email first: open the link we sent to your inbox (check Spam too), then log in.';
+        return friendlyError(error.message);
+      }
       localStorage.setItem(loginProviderKey(data.session.user.id), 'password');
       setLoginProvider('password');
       return afterSignIn(await loadAccount(data.session), expectedRole, false);

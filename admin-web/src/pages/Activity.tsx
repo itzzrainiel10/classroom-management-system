@@ -4,7 +4,8 @@ import { Icon } from '../components/icons';
 import { Pager, usePaged } from '../components/pager';
 import { Empty, ErrorNote, Loading, PageHeader } from '../components/ui';
 import { fetchActivity, useData } from '../services/data';
-import { downloadCsv, fmtDateTime, startOfDay } from '../services/format';
+import { fmtDateTime, startOfDay } from '../services/format';
+import { downloadExcel } from '../services/excel';
 import { activityIcon, cap } from './Overview';
 
 export const RANGES = {
@@ -41,10 +42,13 @@ export default function ActivityLog() {
   const { shown: pageRows, paging } = usePaged(rows, `${range}|${category}|${role}`, 25);
 
   const exportCsv = () =>
-    downloadCsv(`activity-log-${new Date().toISOString().slice(0, 10)}.csv`, [
-      ['Date & time (PHT)', 'Activity', 'Details', 'Performed by', 'Role', 'Result'],
-      ...rows.map((a) => [fmtDateTime(a.created_at), a.action, a.target, a.actor_name, cap(a.actor_role), a.result]),
-    ]);
+    downloadExcel({
+      filename: `activity-log-${new Date().toISOString().slice(0, 10)}`,
+      title: 'Activity log',
+      subtitle: `${rows.length} ${rows.length === 1 ? 'entry' : 'entries'} · times in Philippine time`,
+      columns: ['Date & time (PHT)', 'Activity', 'Details', 'Performed by', 'Role', 'Result'],
+      rows: rows.map((a) => [fmtDateTime(a.created_at), a.action, a.target, a.actor_name, cap(a.actor_role), a.result]),
+    });
 
   return (
     <>

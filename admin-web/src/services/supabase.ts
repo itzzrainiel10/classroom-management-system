@@ -8,6 +8,17 @@ if (!url || !key) {
 }
 
 /**
+ * Administrators sign in on the shared sign-in page (Instructor website /login), which sends them
+ * here with #handoff=<refresh token>. Take it out of the address bar (and browser history) right away,
+ * before anything else runs; AuthProvider trades it for this website's own session.
+ */
+export const HANDOFF_TOKEN: string | null = (() => {
+  const token = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('handoff');
+  if (token) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  return token;
+})();
+
+/**
  * Same Supabase project (database + auth) as the instructor website and the mobile app.
  * The admin session is stored under its own key; the instructor website runs on another port
  * (a separate browser origin) with its own key, so signing in on one never signs out the other.

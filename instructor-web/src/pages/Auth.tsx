@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import QRCode from 'qrcode';
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { GoogleLogo, Icon } from '../components/icons';
@@ -7,14 +8,30 @@ import { Field, IconInput, PasswordInput } from '../components/ui';
 import { ANDROID_APK_URL } from '../services/app-download';
 import { PhoneInput } from '../components/phone';
 import { phValid } from '../services/phone';
-import { instructorBlock, useAuth } from '../services/auth';
+import { instructorBlock, openAdminSite, useAuth } from '../services/auth';
 import { PASSWORD_RULE, passwordOk, useRecoverySession } from '../services/recovery';
 import { supabase } from '../services/supabase';
 
+/** QR code of the Android app's download link, drawn as crisp SVG squares (no image file, no network). */
+function AppQr() {
+  const qr = useMemo(() => {
+    const m = QRCode.create(ANDROID_APK_URL, { errorCorrectionLevel: 'M' }).modules;
+    let d = '';
+    for (let y = 0; y < m.size; y++) for (let x = 0; x < m.size; x++) if (m.get(y, x)) d += `M${x} ${y}h1v1h-1z`;
+    return { size: m.size, d };
+  }, []);
+  return (
+    <svg className="cv-qr" viewBox={`-2 -2 ${qr.size + 4} ${qr.size + 4}`} shapeRendering="crispEdges" role="img" aria-label="QR code: download the CvSU CMS app for Android">
+      <rect x={-2} y={-2} width={qr.size + 4} height={qr.size + 4} fill="#fff" />
+      <path d={qr.d} fill="#0b3d26" />
+    </svg>
+  );
+}
+
 /**
- * Sign-in layout (CvSU design): campus photo on the left with the seal and name, "Learn • Engage •
- * Achieve", the tagline and three highlights; on the right a light campus background with the
- * sign-in card and the campus line at the bottom. Phones: slim photo bar, card, campus line.
+ * Sign-in layout: campus photo on the left with the seal and name, the motto, the tagline and the app
+ * QR code; on the right a white page with the sign-in card (CvSU seal on its top edge) and the campus
+ * line at the bottom. Phones: slim photo bar, card, app badge, campus line.
  */
 function AuthLayout({ children }: { children: ReactNode }) {
   return (
@@ -44,17 +61,24 @@ function AuthLayout({ children }: { children: ReactNode }) {
             made easier.
           </p>
         </div>
-        {/* The mobile app (Android), at the bottom of the photo side. */}
-        <a className="app-download cv-download" href={ANDROID_APK_URL} download aria-label="Download the CvSU CMS mobile app for Android">
-            <span className="app-download-icon">
-              <Icon name="android" size={19} strokeWidth={1.8} />
-            </span>
-            <span className="app-download-text">
-              <small>Download the app for</small>
-              <b>Android</b>
-            </span>
-            <Icon name="download" size={15} />
-          </a>
+        {/* The mobile app (Android), at the bottom of the photo side: scan the QR code with a phone, or click the badge. */}
+        <div className="cv-download cv-app">
+          <AppQr />
+          <div className="cv-app-text">
+            <b>Get the mobile app</b>
+            <small>Scan with your phone’s camera to download it for Android.</small>
+            <a className="app-download" href={ANDROID_APK_URL} download aria-label="Download the CvSU CMS mobile app for Android">
+              <span className="app-download-icon">
+                <Icon name="android" size={19} strokeWidth={1.8} />
+              </span>
+              <span className="app-download-text">
+                <small>Download the app for</small>
+                <b>Android</b>
+              </span>
+              <Icon name="download" size={15} />
+            </a>
+          </div>
+        </div>
       </aside>
       <main className="cv-main">
         <div className="cv-stack">
@@ -91,15 +115,19 @@ function Notice({ msg }: { msg: { text: string; ok: boolean } | null }) {
   );
 }
 
-/** /login — approved instructors sign in; new instructors register (application starts as Pending). */
+/**
+ * /login — the one sign-in page for instructors AND administrators. Approved instructors go to their
+ * dashboard, administrators are passed on to the Admin website (already signed in), and an account that
+ * is both picks one. New instructors register here (application starts as Pending).
+ */
 export function SignIn() {
   const auth = useAuth();
-  const { status, isInstructor, signIn, signInWithGoogle, sendReset, signOut } = auth;
+  const { status, isInstructor, isAdmin, accountSuspended, session, signIn, signInWithGoogle, sendReset, signOut } = auth;
   const navigate = useNavigate();
-  const [mode, setMode] = useState<'in' | 'register' | 'code'>('in');
+  const [mode, setMode] = useState<'in' | 'register' | 'code' | 'choose'>('in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState<'pw' | 'google' | 'reset' | null>(null);
+  const [busy, setBusy] = useState<'pw' | 'google' | null>(null);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(() => {
     // Google sends people back here with ?error_description=… when sign-in was cancelled or failed.
     const q = new URLSearchParams(window.location.search + window.location.hash.replace(/^#/, '&'));
@@ -110,7 +138,12 @@ export function SignIn() {
 
   useEffect(() => {
     // While registering, the new (pending) account is briefly signed in to upload its document.
-    if (status !== 'signed-in' || mode === 'register' || mode === 'code') return;
+    if (status !== 'signed-in' || mode === 'register' || mode === 'code' || mode === 'choose') return;
+    if (isAdmin && !accountSuspended && session) {
+      if (isInstructor) setMode('choose');
+      else openAdminSite(session);
+      return;
+    }
     if (isInstructor) {
       navigate('/dashboard', { replace: true });
       return;
@@ -119,7 +152,7 @@ export function SignIn() {
     void signOut();
     if (why) setMsg({ text: why, ok: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, mode, isInstructor]);
+  }, [status, mode, isInstructor, isAdmin, accountSuspended]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -132,12 +165,8 @@ export function SignIn() {
     if (err) setMsg({ text: err, ok: false });
   };
 
-  const reset = async () => {
-    if (!email.includes('@')) return setMsg({ text: 'Type your email above first, then click “Forgot password?”.', ok: false });
-    setBusy('reset');
-    const err = await sendReset(email);
-    setBusy(null);
-    if (err) return setMsg({ text: err, ok: false });
+  // Opens the 3-step reset (email → verify code → new password), with the typed email filled in.
+  const reset = () => {
     setMsg(null);
     setMode('code');
   };
@@ -145,15 +174,41 @@ export function SignIn() {
   if (mode === 'code') {
     return (
       <AuthLayout>
-        <ResetWithCode
-          email={email}
-          onResend={() => sendReset(email)}
+        <ForgotPassword
+          initialEmail={email}
+          sendCode={sendReset}
           onCancel={() => setMode('in')}
           onDone={() => {
             setMsg({ text: 'Password updated. Signing you in…', ok: true });
             setMode('in');
           }}
         />
+      </AuthLayout>
+    );
+  }
+
+  if (mode === 'choose') {
+    return (
+      <AuthLayout>
+        <div className="auth-card signin-card">
+          <h2>Where do you want to go?</h2>
+          <p className="lead">This account is both an administrator and an instructor.</p>
+          <button type="button" className="btn btn-primary btn-block" onClick={() => session && openAdminSite(session)}>
+            <Icon name="login" size={18} /> Admin website
+          </button>
+          <button type="button" className="btn btn-secondary btn-block" onClick={() => navigate('/dashboard', { replace: true })}>
+            <Icon name="login" size={18} /> Instructor website
+          </button>
+          <button
+            type="button"
+            className="link"
+            onClick={async () => {
+              await signOut();
+              setMode('in');
+            }}>
+            Use a different account
+          </button>
+        </div>
       </AuthLayout>
     );
   }
@@ -175,27 +230,30 @@ export function SignIn() {
   return (
     <AuthLayout>
       <form className="auth-card signin-card" onSubmit={submit}>
-        <span className="signin-cap" aria-hidden>
-          {/* Graduation cap: green cap, yellow tassel. */}
-          <svg width={64} height={64} viewBox="0 0 64 64">
-            <path d="M15 30v11c0 5.5 7.6 9.5 17 9.5s17-4 17-9.5V30l-17 8z" fill="#0b3d26" />
-            <path d="M32 9 62 23 32 37 2 23z" fill="#14593a" />
-            <path d="M32 23 52 29v15" fill="none" stroke="#f2c94c" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
-            <circle cx={32} cy={23} r={2.6} fill="#f2c94c" />
-            <path d="M49.2 44h5.6l1.2 7h-8z" fill="#f2c94c" />
-          </svg>
-        </span>
-        <h2>Instructor Sign In</h2>
-        <p className="lead">Use the same account as the CvSU CMS mobile app.</p>
-        <Field label="Registered Email">
-          <IconInput icon="mail" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@cvsu.edu.ph" />
+        {/* Graduation cap resting on the top edge of the card (green cap, yellow tassel), then a divider. */}
+        <svg className="signin-seal signin-cap-top" viewBox="0 0 64 64" aria-hidden>
+          <path d="M15 30v11c0 5.5 7.6 9.5 17 9.5s17-4 17-9.5V30l-17 8z" fill="#0b3d26" />
+          <path d="M32 9 62 23 32 37 2 23z" fill="#14593a" />
+          <path d="M32 23 52 29v15" fill="none" stroke="#f2c94c" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx={32} cy={23} r={2.6} fill="#f2c94c" />
+          <path d="M49.2 44h5.6l1.2 7h-8z" fill="#f2c94c" />
+        </svg>
+        <div className="signin-rule" aria-hidden>
+          <span />
+          <i />
+          <span />
+        </div>
+        <h2>Sign In</h2>
+        <p className="lead">Access your account to continue</p>
+        <Field label={<><Icon name="mail" size={18} /> Email</>}>
+          <IconInput icon="mail" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Enter your email address" />
         </Field>
-        <Field label="Password">
+        <Field label={<><Icon name="lock" size={18} /> Password</>}>
           <PasswordInput icon="lock" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" />
         </Field>
         <div className="signin-forgot">
-          <button type="button" className="link" onClick={() => void reset()} disabled={busy === 'reset'}>
-            Forgot password? <Icon name="external" size={13} />
+          <button type="button" className="link" onClick={reset}>
+            Forgot password?
           </button>
         </div>
         <Notice msg={msg} />
@@ -218,8 +276,8 @@ export function SignIn() {
           }}>
           <GoogleLogo /> {busy === 'google' ? 'Opening Google…' : 'Continue with Google'}
         </button>
-        <p style={{ textAlign: 'center', color: 'var(--text-soft)' }}>
-          New instructor?{' '}
+        <p className="signin-register">
+          <Icon name="users" size={18} /> New instructor?{' '}
           <button
             type="button"
             className="link"
@@ -227,7 +285,7 @@ export function SignIn() {
               setMsg(null);
               setMode('register');
             }}>
-            Register here
+            Register here <Icon name="arrowRight" size={14} />
           </button>
         </p>
       </form>
@@ -260,6 +318,8 @@ function Register({ onDone, onCancel }: { onDone: (msg: string) => void; onCance
         email: v.email.trim().toLowerCase(),
         password: v.password,
         options: {
+          // The confirmation link in the email comes back to this sign-in page.
+          emailRedirectTo: `${window.location.origin}/login`,
           data: {
             full_name: v.full_name.trim(),
             role: 'instructor',
@@ -298,40 +358,41 @@ function Register({ onDone, onCancel }: { onDone: (msg: string) => void; onCance
   };
 
   return (
-    <form className="auth-card" onSubmit={submit} style={{ maxWidth: 460 }}>
-      <button type="button" className="link" onClick={onCancel} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}>
+    <form className="auth-card register-card" onSubmit={submit}>
+      <button type="button" className="link register-back" onClick={onCancel}>
         <Icon name="arrowLeft" size={16} /> Back to sign in
       </button>
       <h2>Register as instructor</h2>
       <p className="lead">An administrator verifies every instructor before this website and the mobile app open.</p>
-      <Field label="Full name" required>
-        <input className="input" value={v.full_name} onChange={(e) => set('full_name', e.target.value)} autoComplete="name" />
-      </Field>
-      <div className="form-grid">
-        <Field label="Email" required>
-          <input className="input" type="email" value={v.email} onChange={(e) => set('email', e.target.value)} autoComplete="email" />
+      {/* Two columns on computers, one on phones. */}
+      <div className="register-grid">
+        <Field label="Full name" required>
+          <input className="input" value={v.full_name} onChange={(e) => set('full_name', e.target.value)} autoComplete="name" placeholder="Juan Dela Cruz" />
         </Field>
-        <Field label="Password" required hint="At least 8 characters">
+        <Field label="Email" required>
+          <input className="input" type="email" value={v.email} onChange={(e) => set('email', e.target.value)} autoComplete="email" placeholder="name@cvsu.edu.ph" />
+        </Field>
+        <Field label="Password" required hint="At least 8 characters, letters and numbers">
           <PasswordInput value={v.password} onChange={(e) => set('password', e.target.value)} autoComplete="new-password" />
         </Field>
-      </div>
-      <div className="form-grid">
         <Field label="Employee / faculty ID" required>
           <input className="input" value={v.employee_id} onChange={(e) => set('employee_id', e.target.value)} placeholder="CvSU-2019-0142" />
         </Field>
         <Field label="Contact number" required>
           <PhoneInput value={v.contact_number} onChange={(t) => set('contact_number', t)} />
         </Field>
+        <Field label="Department" required>
+          <select className="select" value={v.department} onChange={(e) => set('department', e.target.value)} aria-label="Department">
+            <option value="">Select your department</option>
+            <option value="Department of Information and Technology">Department of Information and Technology</option>
+          </select>
+        </Field>
+        <div className="register-wide">
+          <Field label="Supporting document (optional)" hint="Faculty ID or appointment paper · PDF or image, up to 10 MB">
+            <input className="input" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          </Field>
+        </div>
       </div>
-      <Field label="Department" required>
-        <select className="select" value={v.department} onChange={(e) => set('department', e.target.value)} aria-label="Department">
-          <option value="">Select your department</option>
-          <option value="Department of Information and Technology">Department of Information and Technology</option>
-        </select>
-      </Field>
-      <Field label="Supporting document (optional)" hint="Faculty ID or appointment paper · PDF or image, up to 10 MB">
-        <input className="input" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-      </Field>
       {err ? <Notice msg={{ text: err, ok: false }} /> : null}
       <button className="btn btn-primary btn-block" disabled={busy}>
         {busy ? 'Submitting…' : 'Submit application'}
@@ -404,36 +465,74 @@ export function ResetPassword() {
   );
 }
 
+/** Seconds to wait before another code can be sent. */
+const RESEND_WAIT = 60;
+
 /**
- * Second step of "Forgot password?": type the 6-digit code from the email and choose a new password.
- * (The email also has a link; the code works even when the link can't be opened.)
+ * "Forgot password?" in three verified steps:
+ *   1. Email — a 6-digit code is sent to it (the email also has a link, for when that is easier).
+ *   2. Verify code — only a correct, unexpired code opens the next step.
+ *   3. New password — typed twice.
+ * The page never says whether an email has an account, so it can't be used to look accounts up.
  */
-function ResetWithCode({ email, onCancel, onDone, onResend }: { email: string; onCancel: () => void; onDone: () => void; onResend: () => Promise<string | null> }) {
-  // Step 1: the code is checked first. Step 2 (new password) opens only after a correct code.
-  const [step, setStep] = useState<'code' | 'password'>('code');
+function ForgotPassword({
+  initialEmail,
+  sendCode,
+  onCancel,
+  onDone,
+}: {
+  initialEmail: string;
+  sendCode: (email: string) => Promise<string | null>;
+  onCancel: () => void;
+  onDone: () => void;
+}) {
+  const [step, setStep] = useState<'email' | 'code' | 'password'>('email');
+  const [email, setEmail] = useState(initialEmail.trim());
   const [code, setCode] = useState('');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>({ text: `We sent a 6-digit code to ${email}. Check your inbox (and Spam).`, ok: true });
+  const [wait, setWait] = useState(0);
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
-  const verify = async (e: FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+
+  const send = async () => {
+    const address = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return setMsg({ text: 'Enter the email address of your account.', ok: false });
+    setBusy(true);
+    setMsg(null);
+    const err = await sendCode(address);
+    setBusy(false);
+    if (err) {
+      return setMsg({ text: /rate limit|security purposes|too many/i.test(err) ? 'Too many codes were requested. Wait a minute, then try again.' : err, ok: false });
+    }
+    setEmail(address);
+    setCode('');
+    setStep('code');
+    setWait(RESEND_WAIT);
+    setMsg({ text: `If ${address} has an account, we sent a 6-digit code to it. Check your inbox (and Spam).`, ok: true });
+  };
+
+  const verify = async () => {
     const token = code.replace(/\s+/g, '');
     if (!/^\d{6,10}$/.test(token)) return setMsg({ text: 'Enter the 6-digit code from the email.', ok: false });
     setBusy(true);
     setMsg(null);
-    const verified = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token, type: 'recovery' });
+    const verified = await supabase.auth.verifyOtp({ email, token, type: 'recovery' });
     setBusy(false);
     if (verified.error) {
-      return setMsg({ text: /expired|invalid/i.test(verified.error.message) ? 'That code is wrong or has expired. Check the newest email, or click “Send a new code”.' : verified.error.message, ok: false });
+      return setMsg({ text: /expired|invalid/i.test(verified.error.message) ? 'That code is wrong or has expired. Check the newest email, or send a new code.' : verified.error.message, ok: false });
     }
     setStep('password');
     setMsg({ text: 'Code verified. Now choose your new password.', ok: true });
   };
 
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
+  const save = async () => {
     if (!passwordOk(pw)) return setMsg({ text: PASSWORD_RULE, ok: false });
     if (pw !== pw2) return setMsg({ text: 'The two passwords don’t match.', ok: false });
     setBusy(true);
@@ -444,28 +543,49 @@ function ResetWithCode({ email, onCancel, onDone, onResend }: { email: string; o
     onDone();
   };
 
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void (step === 'email' ? send() : step === 'code' ? verify() : save());
+  };
+
   // Leaving after a correct code but before saving: don't stay signed in without a new password.
   const cancel = async () => {
     if (step === 'password') await supabase.auth.signOut({ scope: 'local' });
     onCancel();
   };
 
+  const steps = [
+    { key: 'email', label: 'Email' },
+    { key: 'code', label: 'Verify code' },
+    { key: 'password', label: 'New password' },
+  ] as const;
+  const at = steps.findIndex((s) => s.key === step);
+
   return (
-    <form className="auth-card" onSubmit={step === 'code' ? verify : save}>
+    <form className="auth-card" onSubmit={submit}>
       <button type="button" className="link" onClick={() => void cancel()} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}>
         <Icon name="arrowLeft" size={16} /> Back to sign in
       </button>
-      <ol className="reset-steps" aria-label={`Step ${step === 'code' ? 1 : 2} of 2`}>
-        <li className={step === 'code' ? 'on' : 'done'}>
-          <span>{step === 'code' ? '1' : <Icon name="check" size={13} />}</span> Verify code
-        </li>
-        <li className={step === 'password' ? 'on' : ''}>
-          <span>2</span> New password
-        </li>
+      <ol className="reset-steps" aria-label={`Step ${at + 1} of 3`}>
+        {steps.map((s, i) => (
+          <li key={s.key} className={i === at ? 'on' : i < at ? 'done' : ''}>
+            <span>{i < at ? <Icon name="check" size={13} /> : i + 1}</span> {s.label}
+          </li>
+        ))}
       </ol>
-      <h2>{step === 'code' ? 'Enter the code' : 'Choose a new password'}</h2>
-      <p className="lead">{step === 'code' ? 'Type the 6-digit code from the email to continue.' : 'Your code is correct. Type your new password twice.'}</p>
-      {step === 'code' ? (
+      <h2>{step === 'email' ? 'Forgot your password?' : step === 'code' ? 'Enter the code' : 'Choose a new password'}</h2>
+      <p className="lead">
+        {step === 'email'
+          ? 'Enter the email of your account. We’ll send a 6-digit code to check that it’s yours.'
+          : step === 'code'
+            ? `Type the 6-digit code we sent to ${email}.`
+            : 'Your code is correct. Type your new password twice.'}
+      </p>
+      {step === 'email' ? (
+        <Field label="Email" required>
+          <IconInput icon="mail" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@cvsu.edu.ph" autoFocus />
+        </Field>
+      ) : step === 'code' ? (
         <Field label="6-digit code" required>
           <input
             className="input"
@@ -491,19 +611,23 @@ function ResetWithCode({ email, onCancel, onDone, onResend }: { email: string; o
       )}
       <Notice msg={msg} />
       <button className="btn btn-primary btn-block" disabled={busy}>
-        {step === 'code' ? (busy ? 'Checking…' : 'Verify code') : busy ? 'Saving…' : 'Save new password'}
+        {step === 'email' ? (busy ? 'Sending…' : 'Send code') : step === 'code' ? (busy ? 'Checking…' : 'Verify code') : busy ? 'Saving…' : 'Save new password'}
       </button>
       {step === 'code' ? (
         <p style={{ textAlign: 'center', color: 'var(--text-soft)' }}>
           No code?{' '}
+          <button type="button" className="link" disabled={busy || wait > 0} onClick={() => void send()}>
+            {wait > 0 ? `Send a new code in ${wait}s` : 'Send a new code'}
+          </button>
+          {' · '}
           <button
             type="button"
             className="link"
-            onClick={async () => {
-              const err = await onResend();
-              setMsg(err ? { text: err, ok: false } : { text: `A new code was sent to ${email}. Use the newest email.`, ok: true });
+            onClick={() => {
+              setMsg(null);
+              setStep('email');
             }}>
-            Send a new code
+            Change email
           </button>
         </p>
       ) : null}

@@ -1,12 +1,16 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
-import { supabase } from './supabase';
+import { SESSION_KEY, supabase } from './supabase';
 
-/** Address of the separate Admin website (shown to administrators who try to sign in here). */
+/**
+ * Address of the Admin website. Administrators sign in on this website's /login and are sent there.
+ * Online it shares this website's address (vercel.json passes /admin/… on to it); on this computer it
+ * runs on its own port.
+ */
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 export const ADMIN_SITE =
-  (import.meta.env.VITE_ADMIN_SITE_URL as string | undefined) ??
-  (window.location.hostname.endsWith('vercel.app') ? 'https://cvsu-cms-admin.vercel.app' : 'http://localhost:5173');
+  (import.meta.env.VITE_ADMIN_SITE_URL as string | undefined) ?? (LOCAL ? `${window.location.protocol}//${window.location.hostname}:5173` : window.location.origin);
 
 /** Instructor application state, read from the database (never from the browser). */
 export type InstructorStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
@@ -29,7 +33,7 @@ type AuthValue = Account & {
   status: 'loading' | 'signed-out' | 'signed-in';
   session: Session | null;
   email: string;
-  /** Returns an error message, or null when signed in as an approved instructor. */
+  /** Returns an error message, or null when signed in as an approved instructor or an administrator. */
   signIn: (email: string, password: string) => Promise<string | null>;
   signInWithGoogle: () => Promise<string | null>;
   sendReset: (email: string) => Promise<string | null>;
@@ -89,6 +93,18 @@ export function instructorBlock(a: Pick<Account, 'isAdmin' | 'isInstructor' | 'i
   }
 }
 
+/**
+ * Sends a signed-in administrator to the Admin website, already signed in there.
+ * The two websites are separate browser origins, so the session is handed over once in the URL
+ * fragment (a fragment is never sent to a server; the Admin website removes it from the address bar
+ * at once and trades it for its own fresh session). This website then just forgets the session:
+ * a server sign-out here would also end the session that was handed over.
+ */
+export function openAdminSite(session: Session) {
+  localStorage.removeItem(SESSION_KEY);
+  window.location.replace(`${ADMIN_SITE}/admin/login#handoff=${encodeURIComponent(session.refresh_token)}`);
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [account, setAccount] = useState<Account>(NONE);
@@ -131,8 +147,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     email: session?.user.email ?? '',
     async signIn(email, password) {
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
-      if (error) return error.message === 'Invalid login credentials' ? 'Wrong email or password.' : error.message;
-      const why = instructorBlock(await loadAccount(data.session));
+      if (error) {
+        if (error.message === 'Invalid login credentials') return 'Wrong email or password.';
+        if (/email not confirmed/i.test(error.message)) return 'Confirm your email first: open the link we sent to your inbox (check Spam too), then sign in.';
+        return error.message;
+      }
+      const a = await loadAccount(data.session);
+      // One sign-in page for everyone: the sign-in page passes administrators on to the Admin website.
+      if (a.isAdmin && !a.accountSuspended) return null;
+      const why = instructorBlock(a);
       if (why) {
         await supabase.auth.signOut({ scope: 'local' });
         return why;

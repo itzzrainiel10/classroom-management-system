@@ -78,7 +78,10 @@ A new Google account gets the role of the screen it was used on (Student or Inst
 
 ## Websites: `admin-web/` and `instructor-web/`
 
-Two separate websites (React + Vite), each with its own login, layout, routes and styling. Both use the
+Two separate websites (React + Vite), each with its own layout, routes and styling, and **one shared
+sign-in page** (Instructor website `/login`). Instructors go to their dashboard; administrators are sent on to
+the Admin website already signed in (the session is handed over once in the URL fragment, then removed);
+an account that is both chooses. The Admin website's `/admin/login` just forwards to the shared page. Both use the
 **same Supabase project** (database, login and security rules) as the mobile app, so all three always show
 the same accounts, schedules, classes, quizzes and results.
 
