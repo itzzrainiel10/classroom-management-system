@@ -133,7 +133,10 @@ export function SignIn() {
     const q = new URLSearchParams(window.location.search + window.location.hash.replace(/^#/, '&'));
     const err = q.get('error_description');
     if (err) window.history.replaceState(null, '', window.location.pathname);
-    return err ? { text: `Google sign-in didn’t finish: ${err}`, ok: false } : null;
+    if (!err) return null;
+    // A new Google account that is not @cvsu.edu.ph is refused by the server (hook_before_user_created).
+    if (/cvsu\.edu\.ph/i.test(err)) return { text: 'Invalid account: that Google account is not a CvSU account. Choose your @cvsu.edu.ph Google account.', ok: false };
+    return { text: `Google sign-in didn’t finish: ${err}`, ok: false };
   });
 
   useEffect(() => {

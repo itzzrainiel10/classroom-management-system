@@ -170,7 +170,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Comes back to /login, which opens the dashboard for approved instructors and explains why otherwise.
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: `${window.location.origin}/login`, queryParams: { prompt: 'select_account', hd: 'cvsu.edu.ph' } },
+        options: { redirectTo: `${window.location.origin}/login`, queryParams: { prompt: 'select_account' } },
       });
       return error?.message ?? null;
     },

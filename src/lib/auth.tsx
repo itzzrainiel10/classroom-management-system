@@ -337,7 +337,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const redirectTo = Platform.OS === 'web' ? Linking.createURL('auth-callback') : 'cvsucms://auth-callback';
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account', hd: 'cvsu.edu.ph' } },
+        options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
       });
       if (error || !data.url) return error ? friendlyError(error.message) : 'Could not start Google sign-in.';
 
@@ -346,7 +346,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const params = readReturnParams(result.url);
       const errText = params.error_description || params.error;
-      if (errText) return errText.replace(/\+/g, ' ');
+      if (errText) {
+        const msg = errText.replace(/\+/g, ' ');
+        // A new Google account that is not @cvsu.edu.ph is refused by the server (hook_before_user_created).
+        return /cvsu\.edu\.ph/i.test(msg) ? 'Invalid account: that Google account is not a CvSU account. Choose your @cvsu.edu.ph Google account.' : msg;
+      }
       const code = params.code;
       if (!code) return 'Google sign-in did not finish. Please try again.';
 
