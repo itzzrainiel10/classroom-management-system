@@ -12,6 +12,10 @@ const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostn
 export const ADMIN_SITE =
   (import.meta.env.VITE_ADMIN_SITE_URL as string | undefined) ?? (LOCAL ? `${window.location.protocol}//${window.location.hostname}:5173` : window.location.origin);
 
+/** Only CvSU email addresses can create accounts (the database enforces it too: hook_before_user_created). */
+export const CVSU_EMAIL = /^[^\s@]+@cvsu\.edu\.ph$/i;
+export const CVSU_ONLY = 'Use your CvSU email address (@cvsu.edu.ph). Only CvSU accounts can sign up.';
+
 /** Instructor application state, read from the database (never from the browser). */
 export type InstructorStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 
@@ -149,7 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
       if (error) {
         if (error.message === 'Invalid login credentials') return 'Wrong email or password.';
-        if (/email not confirmed/i.test(error.message)) return 'Confirm your email first: open the link we sent to your inbox (check Spam too), then sign in.';
+        if (/email not confirmed/i.test(error.message)) return 'Verify your email first: click Register here and sign up again with the same email to get a new 6-digit code.';
         return error.message;
       }
       const a = await loadAccount(data.session);
@@ -166,7 +170,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Comes back to /login, which opens the dashboard for approved instructors and explains why otherwise.
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: `${window.location.origin}/login`, queryParams: { prompt: 'select_account' } },
+        options: { redirectTo: `${window.location.origin}/login`, queryParams: { prompt: 'select_account', hd: 'cvsu.edu.ph' } },
       });
       return error?.message ?? null;
     },

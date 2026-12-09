@@ -260,6 +260,11 @@ sender_name = "CvSU CMS"
 subject = "Your CvSU CMS password reset code"
 content_path = "./supabase/templates/recovery.html"
 
+# Sign-up email: a 6-digit code to type in the app or on the website (proves the CvSU email is real and theirs).
+[auth.email.template.confirmation]
+subject = "Your CvSU CMS verification code"
+content_path = "./supabase/templates/confirmation.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"
@@ -295,9 +300,10 @@ max_frequency = "5s"
 # inactivity_timeout = "8h"
 
 # This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
-# [auth.hook.before_user_created]
-# enabled = true
-# uri = "pg-functions://postgres/auth/before-user-created-hook"
+# Only CvSU email addresses can create accounts (migration 20261209000000_cvsu_email_only.sql).
+[auth.hook.before_user_created]
+enabled = true
+uri = "pg-functions://postgres/public/hook_before_user_created"
 
 # This hook runs before a token is issued and allows you to add additional claims based on the authentication method used.
 # [auth.hook.custom_access_token]

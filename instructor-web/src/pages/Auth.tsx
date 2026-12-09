@@ -8,7 +8,7 @@ import { Field, IconInput, PasswordInput } from '../components/ui';
 import { ANDROID_APK_URL } from '../services/app-download';
 import { PhoneInput } from '../components/phone';
 import { phValid } from '../services/phone';
-import { instructorBlock, openAdminSite, useAuth } from '../services/auth';
+import { CVSU_EMAIL, CVSU_ONLY, instructorBlock, openAdminSite, useAuth } from '../services/auth';
 import { PASSWORD_RULE, passwordOk, useRecoverySession } from '../services/recovery';
 import { supabase } from '../services/supabase';
 
@@ -246,10 +246,10 @@ export function SignIn() {
         <h2>Sign In</h2>
         <p className="lead">Access your account to continue</p>
         <Field label={<><Icon name="mail" size={18} /> Email</>}>
-          <IconInput icon="mail" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Enter your email address" />
+          <input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Enter your email address" />
         </Field>
         <Field label={<><Icon name="lock" size={18} /> Password</>}>
-          <PasswordInput icon="lock" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" />
+          <PasswordInput autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" />
         </Field>
         <div className="signin-forgot">
           <button type="button" className="link" onClick={reset}>
@@ -295,67 +295,147 @@ export function SignIn() {
 
 /** Instructor registration: creates the account with a Pending application for an administrator to review. */
 function Register({ onDone, onCancel }: { onDone: (msg: string) => void; onCancel: () => void }) {
-  const [v, setV] = useState({ full_name: '', email: '', password: '', employee_id: '', department: '', contact_number: '' });
+  const [v, setV] = useState({ full_name: "", email: "", password: "", employee_id: "", department: "", contact_number: "" });
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // Step 2: the email the 6-digit verification code was sent to.
+  const [verifyFor, setVerifyFor] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [wait, setWait] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
   const set = (k: keyof typeof v, val: string) => setV({ ...v, [k]: val });
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+
+  // Signed in (right after the email is verified): attach the document, then sign out until approval.
+  const finish = async (userId: string) => {
+    if (file) {
+      const safe = file.name.replace(/[^\w.-]+/g, "_").slice(-80) || "proof";
+      const path = `${userId}/${Date.now()}-${safe}`;
+      const up = await supabase.storage.from("instructor-proofs").upload(path, file, { contentType: file.type || "application/octet-stream" });
+      if (up.error) throw new Error(`Email verified, but the document didn’t upload: ${up.error.message}. You can add it later in the mobile app.`);
+      const sub = await supabase.rpc("submit_instructor_application", {
+        _full_name: v.full_name.trim(),
+        _employee_id: v.employee_id.trim(),
+        _department: v.department.trim(),
+        _contact_number: v.contact_number.trim(),
+        _proof_path: path,
+      });
+      if (sub.error) throw new Error(sub.error.message);
+    }
+    await supabase.auth.signOut({ scope: "local" });
+    onDone("Email verified and application submitted! Its status is Pending. You can sign in here once an administrator approves it.");
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!v.full_name.trim()) return setErr('Enter your full name.');
-    if (!v.email.includes('@')) return setErr('Enter your email address.');
-    if (v.password.length < 8 || !/[a-z]/i.test(v.password) || !/[0-9]/.test(v.password)) return setErr('Use at least 8 characters with letters and numbers.');
-    if (!v.employee_id.trim()) return setErr('Enter your employee / faculty ID.');
-    if (!v.department.trim()) return setErr('Choose your department.');
-    if (!phValid(v.contact_number)) return setErr('Enter a Philippine mobile number: 10 digits after +63, starting with 9 (e.g. 917 123 4567).');
-    if (file && file.size > 10 * 1024 * 1024) return setErr('The document must be 10 MB or smaller.');
+    if (!v.full_name.trim()) return setErr("Enter your full name.");
+    if (!v.email.includes("@")) return setErr("Enter your email address.");
+    if (!CVSU_EMAIL.test(v.email.trim())) return setErr(CVSU_ONLY);
+    if (v.password.length < 8 || !/[a-z]/i.test(v.password) || !/[0-9]/.test(v.password)) return setErr("Use at least 8 characters with letters and numbers.");
+    if (!v.employee_id.trim()) return setErr("Enter your employee / faculty ID.");
+    if (!v.department.trim()) return setErr("Choose your department.");
+    if (!phValid(v.contact_number)) return setErr("Enter a Philippine mobile number: 10 digits after +63, starting with 9 (e.g. 917 123 4567).");
+    if (file && file.size > 10 * 1024 * 1024) return setErr("The document must be 10 MB or smaller.");
     setBusy(true);
     setErr(null);
     try {
+      const email = v.email.trim().toLowerCase();
       // The role sent here only opens a Pending application; the database never grants instructor access from it.
       const { data, error } = await supabase.auth.signUp({
-        email: v.email.trim().toLowerCase(),
+        email,
         password: v.password,
         options: {
-          // The confirmation link in the email comes back to this sign-in page.
-          emailRedirectTo: `${window.location.origin}/login`,
           data: {
             full_name: v.full_name.trim(),
-            role: 'instructor',
+            role: "instructor",
             employee_id: v.employee_id.trim(),
             department: v.department.trim(),
             contact_number: v.contact_number.trim(),
           },
         },
       });
-      if (error) throw new Error(error.message);
-      if (data.session && data.user) {
-        if (file) {
-          const safe = file.name.replace(/[^\w.-]+/g, '_').slice(-80) || 'proof';
-          const path = `${data.user.id}/${Date.now()}-${safe}`;
-          const up = await supabase.storage.from('instructor-proofs').upload(path, file, { contentType: file.type || 'application/octet-stream' });
-          if (up.error) throw new Error(`Account created, but the document didn’t upload: ${up.error.message}. You can add it later in the mobile app.`);
-          const sub = await supabase.rpc('submit_instructor_application', {
-            _full_name: v.full_name.trim(),
-            _employee_id: v.employee_id.trim(),
-            _department: v.department.trim(),
-            _contact_number: v.contact_number.trim(),
-            _proof_path: path,
-          });
-          if (sub.error) throw new Error(sub.error.message);
-        }
-        await supabase.auth.signOut({ scope: 'local' });
-        onDone('Application submitted! Its status is Pending. You can sign in here once an administrator approves it.');
-      } else {
-        onDone('Application created! Confirm your email first. Your application stays Pending until an administrator approves it.');
-      }
+      if (error) throw new Error(/already registered/i.test(error.message) ? "This email already has an account. Sign in instead, or use Forgot password." : error.message);
+      if (data.session && data.user) return await finish(data.user.id);
+      // A 6-digit code was emailed: typing it proves the CvSU email is real and theirs.
+      setVerifyFor(email);
+      setCode("");
+      setWait(60);
+      setNote(`We sent a 6-digit code to ${email}. Check your inbox (and Spam).`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   };
+
+  const verify = async (e: FormEvent) => {
+    e.preventDefault();
+    const token = code.replace(/\s+/g, "");
+    if (!/^\d{6,10}$/.test(token)) return setErr("Enter the 6-digit code from the email.");
+    if (!verifyFor) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({ email: verifyFor, token, type: "email" });
+      if (error) throw new Error(/expired|invalid/i.test(error.message) ? "That code is wrong or has expired. Check the newest email, or send a new code." : error.message);
+      if (!data.user) throw new Error("The code was accepted, but no account was returned. Try signing in.");
+      await finish(data.user.id);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resend = async () => {
+    if (!verifyFor) return;
+    setErr(null);
+    const { error } = await supabase.auth.resend({ type: "signup", email: verifyFor });
+    if (error) return setErr(/rate limit|security purposes/i.test(error.message) ? "Too many codes were requested. Wait a minute, then try again." : error.message);
+    setWait(60);
+    setNote(`A new code was sent to ${verifyFor}. Use the newest email.`);
+  };
+
+  if (verifyFor) {
+    return (
+      <form className="auth-card register-card register-verify" onSubmit={verify}>
+        <button type="button" className="link register-back" onClick={() => { setVerifyFor(null); setErr(null); }}>
+          <Icon name="arrowLeft" size={16} /> Back to the form
+        </button>
+        <h2>Verify your CvSU email</h2>
+        <p className="lead">Type the 6-digit code we emailed to <b>{verifyFor}</b>. This proves the email is real and yours.</p>
+        <Field label="6-digit code" required>
+          <input
+            className="input"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={10}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/[^\d\s]/g, ""))}
+            placeholder="123456"
+            style={{ letterSpacing: "0.3em", fontWeight: 700, fontSize: "calc(18px * var(--text-scale))" }}
+            autoFocus
+          />
+        </Field>
+        {err ? <Notice msg={{ text: err, ok: false }} /> : note ? <Notice msg={{ text: note, ok: true }} /> : null}
+        <button className="btn btn-primary btn-block" disabled={busy}>
+          {busy ? "Checking…" : "Verify and submit"}
+        </button>
+        <p style={{ textAlign: "center", color: "var(--text-soft)" }}>
+          No code?{" "}
+          <button type="button" className="link" disabled={wait > 0} onClick={() => void resend()}>
+            {wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}
+          </button>
+        </p>
+      </form>
+    );
+  }
 
   return (
     <form className="auth-card register-card" onSubmit={submit}>

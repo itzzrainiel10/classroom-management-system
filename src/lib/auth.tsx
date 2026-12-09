@@ -31,6 +31,12 @@ type AuthValue = {
   signOut: () => Promise<void>;
 };
 
+/** Only CvSU email addresses can sign up (the database enforces it too: hook_before_user_created). */
+export const CVSU_EMAIL = /^[^\s@]+@cvsu\.edu\.ph$/i;
+export const CVSU_ONLY = 'Use your CvSU email address (@cvsu.edu.ph). Only CvSU accounts can sign up.';
+/** signUp() result when a verification code was emailed. */
+export const VERIFY_SENT = 'We sent a 6-digit code to your email. Enter it below to verify your account.';
+
 const AuthContext = createContext<AuthValue | null>(null);
 const roleKey = (uid: string) => `cms.role.${uid}`;
 const nameKey = (uid: string) => `cms.name.${uid}`;
@@ -287,7 +293,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
       if (error) {
         if (error.message === 'Invalid login credentials') return 'Wrong email or password.';
-        if (/email not confirmed/i.test(error.message)) return 'Confirm your email first: open the link we sent to your inbox (check Spam too), then log in.';
+        if (/email not confirmed/i.test(error.message)) return 'Verify your email first: sign up again with the same email to get a new 6-digit code.';
         return friendlyError(error.message);
       }
       localStorage.setItem(loginProviderKey(data.session.user.id), 'password');
@@ -318,9 +324,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ? 'Application created! You can now log in as Instructor to upload proof and follow its status. An administrator must approve it first.'
           : 'Account created! You can now log in.';
       }
-      return newRole === 'instructor'
-        ? 'Application created! Confirm your email, then log in as Instructor to upload proof and follow its status. An administrator must approve it first.'
-        : 'Account created! Check your email for the confirmation link, then log in.';
+      // A 6-digit code was emailed; the sign-up screen asks for it next (proves the CvSU email is real).
+      return VERIFY_SENT;
     },
     async signInWithGoogle(expectedRole) {
       if (!supabase) return 'The app is not connected to the server.';
@@ -332,7 +337,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const redirectTo = Platform.OS === 'web' ? Linking.createURL('auth-callback') : 'cvsucms://auth-callback';
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
+        options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account', hd: 'cvsu.edu.ph' } },
       });
       if (error || !data.url) return error ? friendlyError(error.message) : 'Could not start Google sign-in.';
 

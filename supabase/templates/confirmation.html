@@ -1,0 +1,9 @@
+<div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; color: #1D2A23;">
+  <h2 style="color: #075B39;">Verify your CvSU email</h2>
+  <p>Someone used <strong>{{ .Email }}</strong> to create a CvSU CMS account.</p>
+  <p>Enter this code <strong>in the mobile app or on the instructor website</strong> to finish signing up:</p>
+  <p style="font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #075B39; background: #E9F2EC; padding: 14px 20px; border-radius: 10px; text-align: center;">{{ .Token }}</p>
+  <p>Or verify by clicking this link:</p>
+  <p><a href="{{ .ConfirmationURL }}" style="display: inline-block; background: #075B39; color: #FFFFFF; padding: 12px 22px; border-radius: 8px; text-decoration: none; font-weight: bold;">Verify my email</a></p>
+  <p style="color: #5F6F66; font-size: 13px;">The code expires in 1 hour. If you didn't create an account, you can ignore this email; no account opens without this code.</p>
+</div>

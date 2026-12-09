@@ -13,6 +13,7 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 import { LiveUpdates } from '@/lib/live';
 import { OutboxProvider } from '@/lib/outbox';
 import { PresenceHeartbeat } from '@/lib/presence';
+import { RenewalGateProvider, useRenewalGate } from '@/lib/renewal-gate';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -23,8 +24,10 @@ export default function RootLayout() {
       <KeyboardProvider>
       <AuthProvider>
         <OutboxProvider>
-          <LiveUpdates />
-          <Root />
+          <RenewalGateProvider>
+            <LiveUpdates />
+            <Root />
+          </RenewalGateProvider>
         </OutboxProvider>
       </AuthProvider>
       </KeyboardProvider>
@@ -51,6 +54,9 @@ function RootStack() {
   const push = <PushSetup />;
   // Pending / rejected instructor applicants only get the application status screen.
   const applicant = signedIn && !role && !!application;
+  // Google sign-in: only the renewal screen until the semester renewal is approved.
+  const { gated } = useRenewalGate();
+  const open = signedIn && !gated;
 
   return (
     <>
@@ -67,17 +73,20 @@ function RootStack() {
       <Stack.Protected guard={applicant}>
         <Stack.Screen name="application" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn}>
+      <Stack.Protected guard={signedIn && gated}>
+        <Stack.Screen name="renewal" />
+      </Stack.Protected>
+      <Stack.Protected guard={open}>
         <Stack.Screen name="settings" options={() => ({ ...headerOptions(), headerShown: true, title: 'Settings' })} />
         <Stack.Screen name="change-password" options={() => ({ ...headerOptions(), headerShown: true, title: 'Reset password' })} />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && !!role}>
+      <Stack.Protected guard={open && !!role}>
         <Stack.Screen name="messages" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && role === 'instructor'}>
+      <Stack.Protected guard={open && role === 'instructor'}>
         <Stack.Screen name="instructor" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && role === 'student'}>
+      <Stack.Protected guard={open && role === 'student'}>
         <Stack.Screen name="student" />
       </Stack.Protected>
     </Stack>

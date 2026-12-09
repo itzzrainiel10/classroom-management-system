@@ -9,7 +9,9 @@ import { Button, Caption, Card, Field, Label } from '@/components/ui';
 import { colors, radius, shadow, text, themed } from '@/constants/theme';
 import { SectionDropdown, useSections } from '@/components/section-picker';
 import { DepartmentSelect } from '@/components/department-select';
-import { useAuth, type Role } from '@/lib/auth';
+import { CVSU_EMAIL, CVSU_ONLY, VERIFY_SENT, useAuth, type Role } from '@/lib/auth';
+import { friendlyError } from '@/lib/network-error';
+import { supabase } from '@/lib/supabase';
 
 const SEAL = require('../../assets/images/splash-icon.png');
 
@@ -31,10 +33,14 @@ export default function SignIn() {
   const [pwFocused, setPwFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  // Sign-up step 2: the email the 6-digit verification code was sent to.
+  const [verifyFor, setVerifyFor] = useState<string | null>(null);
+  const [code, setCode] = useState('');
 
   const submit = async () => {
     if (mode === 'up' && !name.trim()) return setMessage({ text: 'Enter your full name.', ok: false });
     if (!email.includes('@')) return setMessage({ text: 'Enter your email address.', ok: false });
+    if (mode === 'up' && !CVSU_EMAIL.test(email.trim())) return setMessage({ text: CVSU_ONLY, ok: false });
     if (!password) return setMessage({ text: 'Enter your password.', ok: false });
     if (mode === 'up' && (password.length < 8 || !/[a-z]/i.test(password) || !/[0-9]/.test(password)))
       return setMessage({ text: 'Use at least 8 characters with letters and numbers.', ok: false });
@@ -47,6 +53,13 @@ export default function SignIn() {
     setMessage(null);
     const err = mode === 'in' ? await signIn(email, password, role) : await signUp(email, password, name, role, { employee_id: employeeId, department, contact_number: contact, section_id: sectionId });
     setBusy(false);
+    if (err === VERIFY_SENT) {
+      // Step 2 of sign-up: the 6-digit code from the email proves the CvSU email is real and theirs.
+      setVerifyFor(email.trim().toLowerCase());
+      setCode('');
+      setMessage({ text: err, ok: true });
+      return;
+    }
     if (err) {
       const ok = err.startsWith('Account created') || err.startsWith('Application created');
       setMessage({ text: err, ok });
@@ -55,6 +68,42 @@ export default function SignIn() {
         router.replace({ pathname: '/sign-in', params: { role } });
       }
     }
+  };
+
+  const verify = async () => {
+    const token = code.replace(/\s+/g, '');
+    if (!/^\d{6,10}$/.test(token)) return setMessage({ text: 'Enter the 6-digit code from the email.', ok: false });
+    if (!supabase || !verifyFor) return;
+    setBusy(true);
+    setMessage(null);
+    const { error } = await supabase.auth.verifyOtp({ email: verifyFor, token, type: 'email' });
+    if (error) {
+      setBusy(false);
+      return setMessage({
+        text: /expired|invalid/i.test(error.message) ? 'That code is wrong or has expired. Check the newest email, or send a new code.' : friendlyError(error.message),
+        ok: false,
+      });
+    }
+    // Verified: back to the log-in form with the email filled in.
+    await supabase.auth.signOut();
+    setBusy(false);
+    setVerifyFor(null);
+    setPassword('');
+    setMode('in');
+    setMessage({
+      text: role === 'instructor' ? 'Email verified! Log in as Instructor to upload proof and follow your application. An administrator must approve it first.' : 'Email verified! You can now log in.',
+      ok: true,
+    });
+  };
+
+  const resendCode = async () => {
+    if (!supabase || !verifyFor) return;
+    const { error } = await supabase.auth.resend({ type: 'signup', email: verifyFor });
+    setMessage(
+      error
+        ? { text: /rate limit|security purposes/i.test(error.message) ? 'Too many codes were requested. Wait a minute, then try again.' : friendlyError(error.message), ok: false }
+        : { text: `A new code was sent to ${verifyFor}. Use the newest email.`, ok: true },
+    );
   };
 
   const google = async () => {
@@ -90,6 +139,45 @@ export default function SignIn() {
             </Caption>
           </View>
 
+          {verifyFor ? (
+            <Card style={{ gap: 16, padding: 20 }}>
+              <View style={styles.verify}>
+                <Ionicons name="mail-unread-outline" size={18} color={colors.primary} />
+                <Text style={styles.verifyText}>Enter the 6-digit code we emailed to {verifyFor}. It proves this CvSU email is real and yours.</Text>
+              </View>
+              <Field
+                label="6-digit code"
+                value={code}
+                onChangeText={(t) => setCode(t.replace(/[^\d\s]/g, ''))}
+                keyboardType="number-pad"
+                autoComplete="one-time-code"
+                maxLength={10}
+                placeholder="123456"
+              />
+              {message ? (
+                <View style={[styles.notice, message.ok ? styles.noticeOk : styles.noticeErr]}>
+                  <Ionicons name={message.ok ? 'checkmark-circle' : 'alert-circle'} size={18} color={message.ok ? colors.primary : colors.danger} />
+                  <Text style={[styles.noticeText, { color: message.ok ? colors.primary : colors.danger }]}>{message.text}</Text>
+                </View>
+              ) : null}
+              <Button title="Verify email" iconRight="checkmark" onPress={verify} loading={busy} />
+              <Pressable onPress={() => void resendCode()} hitSlop={8} style={{ alignSelf: 'center' }}>
+                <Caption>
+                  No code? <Text style={{ color: colors.primary, fontWeight: '800' }}>Send a new code</Text>
+                </Caption>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setVerifyFor(null);
+                  setMessage(null);
+                }}
+                hitSlop={8}
+                style={{ alignSelf: 'center' }}>
+                <Caption>Back to sign up</Caption>
+              </Pressable>
+            </Card>
+          ) : (
+          <>
           <Card style={{ gap: 16, padding: 20 }}>
             {mode === 'up' ? <Field label="Full name" value={name} onChangeText={setName} placeholder="e.g. Ana Reyes" autoComplete="name" /> : null}
             {mode === 'up' && role === 'student' && sections?.length ? (
@@ -178,6 +266,8 @@ export default function SignIn() {
               <Text style={{ color: colors.primary, fontWeight: '800' }}>{mode === 'in' ? 'Sign Up' : 'Log In'}</Text>
             </Caption>
           </Pressable>
+          </>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

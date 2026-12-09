@@ -29,7 +29,8 @@ function matchesProgram(selected: string, sectionProgram: string) {
 }
 
 /** Student → Renew Enrollment for the active semester (an administrator approves it). */
-export default function StudentRenew() {
+/** `onSubmitted`: used by the renewal-only screen (Google sign-in) instead of going back. */
+export default function StudentRenew({ onSubmitted }: { onSubmitted?: () => void } = {}) {
   const { data, loading, refresh } = useRemote('my-renewal', fetchMyRenewal);
   const { sections } = useSections();
   const [v, setV] = useState({ full_name: '', student_number: '', program: '', contact_number: '' });
@@ -77,7 +78,8 @@ export default function StudentRenew() {
       await submitRenewal({ ...v, full_name: v.full_name.trim(), program: (PROGRAM_OPTIONS.find((o) => o.label === v.program)?.aliases[0] ?? v.program.trim()).toUpperCase(), year_level: year, section_id: section });
       await refresh();
       setReviewing(false);
-      router.back();
+      if (onSubmitted) onSubmitted();
+      else router.back();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {

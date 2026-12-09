@@ -11,7 +11,8 @@ import { useRemote } from '@/hooks/use-remote';
 import { fetchMyRenewal, submitRenewal } from '@/lib/renewal';
 
 /** Instructor → Confirm Status for the active semester (an administrator confirms it). */
-export default function InstructorRenew() {
+/** `onSubmitted`: used by the renewal-only screen (Google sign-in) instead of going back. */
+export default function InstructorRenew({ onSubmitted }: { onSubmitted?: () => void } = {}) {
   const { data, loading, refresh } = useRemote('my-renewal', fetchMyRenewal);
   const [v, setV] = useState({ full_name: '', employee_id: '', department: '', contact_number: '', note: '' });
   const [confirmed, setConfirmed] = useState(false);
@@ -49,7 +50,8 @@ export default function InstructorRenew() {
       await submitRenewal({ ...v, full_name: v.full_name.trim() });
       await refresh();
       setReviewing(false);
-      router.back();
+      if (onSubmitted) onSubmitted();
+      else router.back();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {

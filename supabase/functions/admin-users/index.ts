@@ -58,6 +58,9 @@ Deno.serve(async (req) => {
     password,
     email_confirm: true, // the admin vouches for the address; the instructor can sign in right away
     user_metadata: { full_name: fullName },
+    // Lets the sign-up rule (hook_before_user_created) accept non-CvSU emails for accounts an admin makes.
+    // Only the server can set app_metadata, so a sign-up form cannot fake it.
+    app_metadata: { created_by_admin: true },
   });
   if (created.error || !created.data.user) {
     const msg = created.error?.message ?? 'Could not create the account.';
