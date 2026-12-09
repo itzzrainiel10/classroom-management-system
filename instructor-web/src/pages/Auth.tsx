@@ -364,6 +364,8 @@ function Register({ onDone, onCancel }: { onDone: (msg: string) => void; onCance
         },
       });
       if (error) throw new Error(/already registered/i.test(error.message) ? "This email already has an account. Sign in instead, or use Forgot password." : error.message);
+      // An email that already has an account comes back with no identities and no email is sent.
+      if (data.user && !data.session && data.user.identities?.length === 0) throw new Error("This email already has an account. Sign in instead, or use Forgot password.");
       if (data.session && data.user) return await finish(data.user.id);
       // A 6-digit code was emailed: typing it proves the CvSU email is real and theirs.
       setVerifyFor(email);

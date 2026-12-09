@@ -317,6 +317,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
       });
       if (error) return friendlyError(error.message);
+      // An email that already has an account comes back with no identities and no email is sent.
+      if (data.user && !data.session && data.user.identities?.length === 0) return 'This email already has an account. Log in instead, or use Forgot password.';
       if (data.session) {
         const { error: signOutError } = await supabase.auth.signOut();
         if (signOutError) return `Could not return to login after creating the account: ${signOutError.message}`;

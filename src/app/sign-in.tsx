@@ -84,16 +84,9 @@ export default function SignIn() {
         ok: false,
       });
     }
-    // Verified: back to the log-in form with the email filled in.
-    await supabase.auth.signOut();
+    // Verified = signed in. The app opens on its own (students: their home; instructors: the
+    // application status screen, to upload proof and wait for approval). This screen closes.
     setBusy(false);
-    setVerifyFor(null);
-    setPassword('');
-    setMode('in');
-    setMessage({
-      text: role === 'instructor' ? 'Email verified! Log in as Instructor to upload proof and follow your application. An administrator must approve it first.' : 'Email verified! You can now log in.',
-      ok: true,
-    });
   };
 
   const resendCode = async () => {
