@@ -78,6 +78,10 @@ A new Google account gets the role of the screen it was used on (Student or Inst
 
 ## Websites: `admin-web/` and `instructor-web/`
 
+**Deploying:** both websites deploy to Vercel automatically on every push to `master`
+(projects `cvsu-cms-instructor` and `cvsu-cms-admin`, Root Directory `instructor-web` / `admin-web`; the
+Supabase URL and public key are set as Vercel environment variables). Live: https://cvsu-cms-instructor.vercel.app/login.
+
 Two separate websites (React + Vite), each with its own layout, routes and styling, and **one shared
 sign-in page** (Instructor website `/login`). Instructors go to their dashboard; administrators are sent on to
 the Admin website already signed in (the session is handed over once in the URL fragment, then removed);
