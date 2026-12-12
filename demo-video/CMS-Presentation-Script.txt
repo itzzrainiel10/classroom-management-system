@@ -1,0 +1,124 @@
+CLASSROOM MANAGEMENT SYSTEM (CMS) - PRESENTATION SCRIPT
+Group 2 · Cavite State University
+Video: CMS-Presentation.mp4 (9:54)
+
+==================================================
+PART 1 - GREETINGS AND INTRODUCTION   [0:00]
+==================================================
+
+Good day, everyone! We are Group 2, and today we will be presenting our Classroom Management System, a platform designed to make classroom activities more organized, accessible, and efficient for both students and instructors.
+
+It comes in two platforms: a mobile application for students, and a website for instructors.
+
+==================================================
+PART 2 - PROBLEM AND USERS   [0:21]
+==================================================
+
+[Users]
+First, let's look at the problems, and the people they affect: students, instructors, and administrators.
+
+[Problem 1 - Repetitive instructor tasks]
+Problem one: repetitive instructor tasks. Instructors create quizzes, check answers, record attendance, handle assignments, post announcements, and manage schedules, often across different platforms. These repetitive tasks consume a lot of time and effort.
+
+[Problem 2 - Disorganized classroom information]
+Problem two: disorganized classroom information. Managing multiple sections and academic records is difficult, and it is hard to make sure that only authorized users can access their respective classes.
+
+[Problem 3 - Limited access during internet connectivity issues]
+Problem three: limited access during internet connectivity issues. When the connection is lost, students cannot access classroom information or submit their activities, and classroom work is interrupted.
+
+[Our solution]
+Our system addresses these problems through one mobile application and one instructor website, organized section management, verified CvSU accounts, and offline access with automatic synchronization when the internet connection returns.
+
+==================================================
+PART 3 - SYSTEM DEMONSTRATION   [1:30]
+==================================================
+
+Now, let's explore our system!
+
+(The screen-recorded demo plays. The characters talk while the real system is used.)
+
+--- Scene 1 - Administrator (website) ---
+Kabi: Eksena uno: sa opisina ni Ma'am Joy.
+
+Ma'am Joy: Ayan, ito 'yung sign-in page. Email at password lang, o kaya Google account mo.
+Kabi: Psst! 'Yung QR code sa kaliwa? I-scan mo lang, tapos ma-da-download mo na 'yung Android app.
+Sir Carlo: Eh pa'no po kung makalimutan ko 'yung password ko?
+Ma'am Joy: Madali lang, tatlong steps: ilagay mo 'yung email mo, i-type 'yung six-digit code na ise-send sa email, tapos gawa ka ng bagong password.
+Sir Carlo: E 'yung mga bagong instructor po, Ma'am?
+Ma'am Joy: Dito sila magre-register, CvSU email lang ang puwede, may verification code pa. Tapos ako na ang mag-a-approve.
+Ma'am Joy: O sige, mag-sign in na 'ko bilang admin.
+Ma'am Joy: Ito 'yung dashboard ko. Kita agad kung ilan ang estudyante, instructor, at kung sino pa ang naghihintay ng approval.
+Kabi: Sa baba naman, nandiyan 'yung mga klase ngayong araw, at 'yung mga bagong ginawa sa system.
+Ma'am Joy: Dito sa Applications and Renewals, ina-approve ko 'yung mga bagong instructor, pati 'yung renewal ng mga estudyante kada sem.
+Sir Carlo: Uy Ma'am, nandito na po ako sa listahan ng mga instructor, o!
+Ma'am Joy: Siyempre naman, Sir. Kasama pa 'yung employee ID mo, department, at teaching load.
+Ma'am Joy: Sa Students, kumpleto 'yung student number at section ng bawat isa.
+Ma'am Joy: Tapos sa Subjects and Rooms, at sa Sections, dito ko inaayos 'yung mga subject, room, at section.
+Ma'am Joy: At ito, 'yung pinaka-importante: Schedules. Pag naglagay ako ng schedule, kusa nang nagagawa 'yung klase, at enrolled na agad 'yung buong section.
+Sir Carlo: Talaga po? Hindi ko na kailangang i-enroll isa-isa 'yung mga estudyante ko?
+Ma'am Joy: Hindi na, Sir! Tsaka hindi rin papayag 'yung system pag nag-conflict 'yung oras, 'yung room, o 'yung instructor.
+Ma'am Joy: Sa Classes, makikita mo bawat klase, at kung sino-sino ang naka-enroll.
+Ma'am Joy: Sa Reports, may average, completion rate, at attendance. Puwede ko pang i-download as Excel.
+Kabi: Lahat ng nangyayari, naka-record sa Activity Log. Tapos sa Semesters, si Ma'am Joy ang nagse-set ng current na sem.
+
+--- Scene 2 - Instructor (website) ---
+Kabi: Eksena dos: si Sir Carlo, sa faculty room.
+
+Sir Carlo: O sige, sign in na tayo sa website.
+Kabi: Ito 'yung dashboard ni Sir: 'yung klase niya ngayon, at 'yung buong linggo niya.
+Sir Carlo: Ayos, nandito na 'yung mga subject at section ko, galing sa schedule ni Ma'am Joy.
+Sir Carlo: Pati 'yung teaching schedule ko. Puwedeng list, o kaya weekly view.
+Sir Carlo: Sa My Classes and Students, nandito 'yung class list ng BSIT 3-1.
+Sir Carlo: Ngayon, gagawa ako ng quiz. I-pe-paste ko lang 'yung mga tanong ko dito.
+Kabi: Pindutin lang ang Generate, tapos... boom! Nabasa na ng system 'yung mga tanong, 'yung choices, at 'yung tamang sagot!
+Sir Carlo: May multiple choice, true or false, identification... hanggang essay, meron.
+Sir Carlo: Para sa BSIT 3-1. Quiz 1, Web Basics.
+Sir Carlo: Publish! Ayan, may notification na 'yung mga estudyante ko.
+Sir Carlo: Lagyan ko na rin ng activity, may deadline. Sa app na sila mag-a-upload ng sagot.
+Sir Carlo: Tsaka paalalahanan ko si Ana tungkol sa quiz, dito sa Messages.
+Kabi: May exam na naka-papel? Sa OMR Management, puwedeng mag-print ng answer sheet, tapos automatic nang chine-check 'yung na-scan na papel.
+
+--- Scene 3 - Instructor (mobile app) ---
+Kabi: Eksena tres: on the go si Sir Carlo!
+
+Sir Carlo: Papunta na 'ko sa klase, pero tuloy pa rin ang trabaho, gamit 'tong phone ko.
+Kabi: Ito 'yung instructor app: 'yung mga klase, mga estudyante, tapos may quick access sa lahat ng tools.
+Sir Carlo: Post muna ako ng announcement, para alam nilang open na 'yung quiz.
+Sir Carlo: Sagutan ang Quiz 1 bago mag-Friday... at, post!
+Sir Carlo: Ano nga ulit 'yung room ko? Ah, CCL 302, alas-singko. Tara na!
+
+Sir Carlo: Sa phone, ang bilis ng attendance. Present lahat... except si Jomar.
+Sir Carlo: Save. Kita agad kung ilan ang present at absent.
+Kabi: May OMR Scanner din sa app! Picture-an mo lang 'yung answer sheet gamit 'yung camera ng phone.
+
+--- Scene 4 - Student (mobile app) ---
+Kabi: Eksena kuwatro: si Ana, at ang Quiz 1.
+
+Ana: Buti na lang may app! Log in muna ako gamit 'yung CvSU email ko.
+Ana: Ayan o, nasa To-do ko na 'yung Quiz 1, tsaka 'yung Lab Activity ni Sir.
+Ana: Uy, may announcement si Sir: open na raw 'yung Quiz 1!
+Ana: Sige, sagutan na natin 'to!
+Kabi: Kita mo 'yung time limit, passing score, at ilang attempts. May timer pa, at naka-save agad bawat sagot.
+Ana: Hmm... 'yung CSS, pang-style ng web page... true or false? False! Ay, ewan ko na!
+Ana: Okay, submit na!
+Ana: Seventy-five percent! Pasado! Mali lang ako sa true or false, hehe.
+Kabi: Tsaka kahit mawalan ka ng signal habang nagqu-quiz, naka-save 'yung sagot mo sa phone, at kusang mase-send pagbalik ng internet.
+Ana: 'Yung Lab Activity, ita-turn in ko na lang mamaya. May time pa naman bago 'yung deadline.
+Ana: Tsaka sa Attendance, present ako ngayon, o!
+Ana: Uy, may message si Sir! Reply-an ko na.
+
+--- Scene 5 - Results (instructor mobile app) ---
+Kabi: Eksena singko: ang resulta.
+
+Sir Carlo: Tapos na 'yung klase. Tingnan ko nga 'yung resulta ng Quiz 1 dito sa phone ko.
+Sir Carlo: Class average, eighty-eight percent. Si Mark, perfect! Tapos si Ana, three out of four. Pasado!
+Kabi: Kita rin kung sino pa ang hindi nakakasagot, tsaka puwede mong i-download 'yung report.
+Sir Carlo: Uy, nag-reply pa si Ana sa message ko. Ayos!
+
+==================================================
+PART 4 - MY CONTRIBUTION TO THE PROJECT   [9:16]
+==================================================
+
+For my contribution to this project, I was responsible for developing the Classroom Management System's mobile application and instructor website. I worked on implementing the system's features, designing the user interfaces, and connecting the different functionalities to support the needs of students, instructors, and administrators. I also focused on making both platforms responsive, accessible, and user-friendly across different devices. Through my contribution, I helped transform our proposed system into a functional platform that addresses the identified classroom management problems.
+
+Thank you!

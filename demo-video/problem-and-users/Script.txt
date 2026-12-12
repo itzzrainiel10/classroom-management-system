@@ -1,0 +1,21 @@
+PROBLEM AND USERS (10 points)
+Visuals:
+- Problem-and-Users.mp4  (animated, 1:09, narrated) - users, the three problems as cartoon scenes with speech bubbles, then the solution (before vs. with CMS)
+- Problem-and-Users.png  (one slide with everything: problems, affected users, solution)
+
+Script
+
+[Users - students, instructors, administrators]
+"First, let's look at the problems, and the people they affect: students, instructors, and administrators."
+
+[Problem 1 - overwhelmed instructor]
+"Problem one: repetitive instructor tasks. Instructors create quizzes, check answers, record attendance, handle assignments, post announcements, and manage schedules, often across different platforms. These repetitive tasks consume a lot of time and effort."
+
+[Problem 2 - scattered section folders, locked class]
+"Problem two: disorganized classroom information. Managing multiple sections and academic records is difficult, and it is hard to make sure that only authorized users can access their respective classes."
+
+[Problem 3 - student with no signal, submit failed]
+"Problem three: limited access during internet connectivity issues. When the connection is lost, students cannot access classroom information or submit their activities, and classroom work is interrupted."
+
+[Solution - before vs. with CMS]
+"Our system addresses these problems through one mobile application and one instructor website, organized section management, verified CvSU accounts, and offline access with automatic synchronization when the internet connection returns."

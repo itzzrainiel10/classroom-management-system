@@ -1,0 +1,18 @@
+GROUP 2 - INTRO, PROBLEM AND USERS, MY CONTRIBUTION
+Video: Group2-Intro-Problem-Contribution.mp4 (2:08)
+
+PART 1 - GREETINGS AND INTRODUCTION   [0:00]
+Good day, everyone! We are Group 2, and today we will be presenting our Classroom Management System, a platform designed to make classroom activities more organized, accessible, and efficient for both students and instructors.
+It comes in two platforms: a mobile application for students, and a website for instructors.
+
+PART 2 - PROBLEM AND USERS   [0:21]
+[Users] First, let's look at the problems, and the people they affect: students, instructors, and administrators.
+[Problem 1] Problem one: repetitive instructor tasks. Instructors create quizzes, check answers, record attendance, handle assignments, post announcements, and manage schedules, often across different platforms. These repetitive tasks consume a lot of time and effort.
+[Problem 2] Problem two: disorganized classroom information. Managing multiple sections and academic records is difficult, and it is hard to make sure that only authorized users can access their respective classes.
+[Problem 3] Problem three: limited access during internet connectivity issues. When the connection is lost, students cannot access classroom information or submit their activities, and classroom work is interrupted.
+[Solution] Our system addresses these problems through one mobile application and one instructor website, organized section management, verified CvSU accounts, and offline access with automatic synchronization when the internet connection returns.
+
+PART 3 - MY CONTRIBUTION TO THE PROJECT   [1:30]
+For my contribution to this project, I was responsible for developing the Classroom Management System's mobile application and instructor website. I worked on implementing the system's features, designing the user interfaces, and connecting the different functionalities to support the needs of students, instructors, and administrators. I also focused on making both platforms responsive, accessible, and user-friendly across different devices. Through my contribution, I helped transform our proposed system into a functional platform that addresses the identified classroom management problems.
+
+Thank you!
