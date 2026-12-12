@@ -126,8 +126,9 @@ export default function Schedules() {
     day_of_week: day !== 'all' ? Number(day) : 1,
     start_time: '08:00',
     end_time: '10:00',
-    semester,
-    academic_year: academicYear,
+    // New schedules always start on the current semester, whatever term the list is showing.
+    semester: w.settings.current_semester,
+    academic_year: w.settings.current_academic_year,
   });
 
   const exportCsv = () =>
@@ -526,6 +527,7 @@ function ScheduleForm({ value, onClose, onSaved, onDelete }: { value: ScheduleIn
   const conflicts = conflictsOf(w, v);
   const ip = w.instructorProfiles.find((x) => x.user_id === v.instructor_id);
   const sec = w.sections.find((x) => x.id === v.section_id);
+  const otherTerm = v.semester !== w.settings.current_semester || v.academic_year.trim() !== w.settings.current_academic_year;
 
   const save = async () => {
     if (!v.instructor_id || !v.subject_id || !v.section_id || !v.room_id) return setErr('Choose the instructor, subject, section and room.');
@@ -639,6 +641,24 @@ function ScheduleForm({ value, onClose, onSaved, onDelete }: { value: ScheduleIn
           <input className="input" value={v.academic_year} onChange={(e) => set('academic_year', e.target.value)} placeholder="2026-2027" />
         </Field>
       </div>
+      {otherTerm ? (
+        <div className="note red">
+          <Icon name="alert" />
+          <div>
+            <b>
+              This is not the current semester ({w.settings.current_semester}, AY {w.settings.current_academic_year}).
+            </b>{' '}
+            Instructors and students won’t see this schedule in the app or on their timetable until that semester is the current one.{' '}
+            <button
+              type="button"
+              className="link"
+              onClick={() => setV((o) => ({ ...o, semester: w.settings.current_semester, academic_year: w.settings.current_academic_year }))}
+            >
+              Use the current semester
+            </button>
+          </div>
+        </div>
+      ) : null}
       {conflicts.length ? (
         <div className="note red">
           <Icon name="alert" />
